@@ -1,0 +1,197 @@
+import type Database from "better-sqlite3";
+import type {
+  CustomerReport,
+  CustomerReportFilters,
+  CustomerReportPayment,
+  CustomerReportReceipt,
+} from "../../shared/types";
+import { paymentMethods } from "../../shared/types";
+
+const allowedMethods = new Set<string>(paymentMethods);
+
+interface ReceiptRow {
+  id: number;
+  cliente_id: number;
+  cliente_nome: string;
+  cliente_cpf: string;
+  descricao: string;
+  criado_em: string;
+  valor_total: number;
+  valor_pago: number;
+  pagamento_id: number | null;
+  data_pagamento: string | null;
+  pagamento_valor: number | null;
+  forma_pagamento: string | null;
+}
+
+interface GroupedReceipt extends CustomerReportReceipt {
+  hasRecordedPayments: boolean;
+}
+
+export class CustomerReportRepository {
+  constructor(private readonly getDb: () => Database.Database) {}
+
+  get(filters: CustomerReportFilters): CustomerReport {
+    const normalized = validateFilters(filters);
+    const rows = this.getDb()
+      .prepare(
+        `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, c.cpf AS cliente_cpf,
+                r.descricao, r.criado_em, r.valor_total, r.valor_pago,
+                p.id AS pagamento_id, p.data_pagamento, p.valor AS pagamento_valor,
+                p.forma_pagamento
+         FROM recibos r
+         JOIN clientes c ON c.id = r.cliente_id
+         LEFT JOIN recibo_pagamentos p ON p.recibo_id = r.id
+         WHERE (@cliente_id IS NULL OR r.cliente_id = @cliente_id)
+         ORDER BY r.criado_em DESC, r.id DESC, p.data_pagamento, p.id`,
+      )
+      .all({ cliente_id: normalized.cliente_id }) as ReceiptRow[];
+
+    const grouped = new Map<number, GroupedReceipt>();
+    for (const row of rows) {
+      let receipt = grouped.get(row.id);
+      if (!receipt) {
+        receipt = {
+          id: row.id,
+          cliente_id: row.cliente_id,
+          cliente_nome: row.cliente_nome,
+          cliente_cpf: row.cliente_cpf,
+          descricao: row.descricao,
+          criado_em: row.criado_em,
+          valor_total: row.valor_total,
+          valor_pago: row.valor_pago,
+          valor_falta: Math.max(0, row.valor_total - row.valor_pago),
+          pagamentos: [],
+          hasRecordedPayments: row.pagamento_id !== null,
+        };
+        grouped.set(row.id, receipt);
+      }
+
+      if (row.pagamento_id !== null) {
+        const method = paymentMethods.find((item) => item === row.forma_pagamento);
+        if (!method || !row.data_pagamento || row.pagamento_valor === null) {
+          throw new Error("O banco contém um pagamento inválido para o relatório.");
+        }
+        receipt.pagamentos.push({
+          data_pagamento: row.data_pagamento,
+          valor: row.pagamento_valor,
+          forma_pagamento: method,
+        });
+      }
+    }
+
+    const receipts: CustomerReportReceipt[] = [];
+    for (const receipt of grouped.values()) {
+      const hasRecordedPayments = receipt.hasRecordedPayments;
+      const sourcePayments: CustomerReportPayment[] = hasRecordedPayments
+        ? receipt.pagamentos
+        : receipt.valor_pago > 0
+          ? [{
+              data_pagamento: receipt.criado_em.slice(0, 10),
+              valor: receipt.valor_pago,
+              forma_pagamento: null,
+              sem_extrato: true,
+            }]
+          : [];
+      const payments = sourcePayments.filter((payment) => matchesFilters(payment, normalized));
+
+      const hasDateFilter = Boolean(normalized.data_inicio || normalized.data_fim);
+      const matchesCreationPeriod =
+        (!normalized.data_inicio || receipt.criado_em.slice(0, 10) >= normalized.data_inicio) &&
+        (!normalized.data_fim || receipt.criado_em.slice(0, 10) <= normalized.data_fim);
+      const isUnitemizedPending = !hasRecordedPayments && receipt.valor_pago === 0;
+      const canShowWithoutMatchingPayment =
+        normalized.forma_pagamento === "Todas" &&
+        ((!hasDateFilter && !hasRecordedPayments) ||
+          (hasDateFilter && matchesCreationPeriod && isUnitemizedPending));
+
+      if (
+        (hasRecordedPayments && payments.length === 0) ||
+        (!hasRecordedPayments && !payments.length && !canShowWithoutMatchingPayment)
+      ) {
+        continue;
+      }
+      if (
+        normalized.situacao === "quitado" && receipt.valor_falta > 0 ||
+        normalized.situacao === "pendente" && receipt.valor_falta === 0
+      ) {
+        continue;
+      }
+      receipt.pagamentos = payments;
+      const { hasRecordedPayments: _hasRecordedPayments, ...reportReceipt } = receipt;
+      receipts.push(reportReceipt);
+    }
+
+    return {
+      filtros: normalized,
+      recibos: receipts,
+      valor_total_contratado: receipts.reduce((sum, receipt) => sum + receipt.valor_total, 0),
+      valor_pago_no_periodo: receipts.reduce(
+        (sum, receipt) => sum + receipt.pagamentos.reduce((paid, payment) => paid + payment.valor, 0),
+        0,
+      ),
+      valor_em_aberto: receipts.reduce((sum, receipt) => sum + receipt.valor_falta, 0),
+    };
+  }
+}
+
+function validateFilters(filters: CustomerReportFilters): CustomerReportFilters {
+  if (!filters || typeof filters !== "object") {
+    throw new Error("Os filtros do relatório são inválidos.");
+  }
+  const clienteId = filters.cliente_id;
+  if (clienteId !== null && (!Number.isSafeInteger(clienteId) || clienteId < 1)) {
+    throw new Error("Selecione um cliente válido.");
+  }
+  const dataInicio = validateDateFilter(filters.data_inicio, "inicial");
+  const dataFim = validateDateFilter(filters.data_fim, "final");
+  if (dataInicio && dataFim && dataInicio > dataFim) {
+    throw new Error("A data inicial não pode ser posterior à data final.");
+  }
+  if (
+    filters.forma_pagamento !== "Todas" &&
+    !allowedMethods.has(filters.forma_pagamento)
+  ) {
+    throw new Error("A forma de pagamento selecionada é inválida.");
+  }
+  if (!["todos", "quitado", "pendente"].includes(filters.situacao)) {
+    throw new Error("A situação selecionada é inválida.");
+  }
+  return {
+    cliente_id: clienteId,
+    data_inicio: dataInicio,
+    data_fim: dataFim,
+    forma_pagamento: filters.forma_pagamento,
+    situacao: filters.situacao,
+  };
+}
+
+function validateDateFilter(value: string, label: string): string {
+  if (typeof value !== "string") throw new Error(`A data ${label} do relatório é inválida.`);
+  if (value === "") return "";
+  if (!isValidDate(value)) throw new Error(`A data ${label} do relatório é inválida.`);
+  return value;
+}
+
+function isValidDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+function matchesFilters(
+  payment: CustomerReportPayment,
+  filters: CustomerReportFilters,
+): boolean {
+  return (
+    (!filters.data_inicio || payment.data_pagamento >= filters.data_inicio) &&
+    (!filters.data_fim || payment.data_pagamento <= filters.data_fim) &&
+    (filters.forma_pagamento === "Todas" ||
+      payment.forma_pagamento === filters.forma_pagamento)
+  );
+}

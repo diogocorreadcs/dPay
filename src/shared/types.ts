@@ -1,0 +1,164 @@
+export interface CompanyProfile {
+  id: number;
+  nome_fantasia: string;
+  razao_social: string;
+  cnpj: string;
+  telefone: string;
+  logo_path: string | null;
+  assinatura_empresa_path: string | null;
+  updated_at: string;
+}
+
+export interface Customer {
+  id: number;
+  nome: string;
+  cpf: string;
+  telefone: string;
+  endereco: string;
+  created_at: string;
+  updated_at: string;
+  recibos_count: number;
+}
+
+export interface CustomerInput {
+  id?: number;
+  nome: string;
+  cpf: string;
+  telefone: string;
+  endereco: string;
+}
+
+export interface CompanyInput {
+  nome_fantasia: string;
+  razao_social: string;
+  cnpj: string;
+  telefone: string;
+  logo_path: string | null;
+  assinatura_empresa_path: string | null;
+}
+
+export type MediaKind = "logo" | "company-signature";
+export const paymentMethods = [
+  "Pix",
+  "Dinheiro",
+  "Cheque",
+  "Cartão de Débito",
+  "Cartão de Crédito",
+] as const;
+export type PaymentMethod = (typeof paymentMethods)[number];
+
+export interface ReceiptPayment {
+  id: number;
+  recibo_id: number;
+  data_pagamento: string;
+  valor: number;
+  forma_pagamento: PaymentMethod;
+}
+
+export interface ReceiptPaymentInput {
+  data_pagamento: string;
+  valor: number;
+  forma_pagamento: PaymentMethod;
+}
+
+export interface ReceiptSummary {
+  id: number;
+  cliente_id: number;
+  cliente_nome: string;
+  descricao: string;
+  valor_total: number;
+  valor_pago: number;
+  status_assinatura: "PENDENTE" | "ASSINADO";
+  assinatura_cliente_path: string | null;
+  assinado_em: string | null;
+  criado_em: string;
+  pdf_path: string | null;
+  pagamentos_count?: number;
+}
+
+export interface ReceiptDetails extends ReceiptSummary {
+  cliente_telefone: string;
+  cliente_endereco: string;
+  cliente_cpf: string;
+  pagamentos: ReceiptPayment[];
+}
+
+export interface ReceiptInput {
+  id?: number;
+  cliente_id: number;
+  descricao: string;
+  valor_total: number;
+  valor_pago: number;
+  pagamentos: ReceiptPaymentInput[];
+}
+
+export type ReportStatusFilter = "todos" | "quitado" | "pendente";
+export type ReportPaymentMethodFilter = PaymentMethod | "Todas";
+
+export interface CustomerReportFilters {
+  cliente_id: number | null;
+  data_inicio: string;
+  data_fim: string;
+  forma_pagamento: ReportPaymentMethodFilter;
+  situacao: ReportStatusFilter;
+}
+
+export interface CustomerReportPayment {
+  data_pagamento: string;
+  valor: number;
+  forma_pagamento: PaymentMethod | null;
+  sem_extrato?: boolean;
+}
+
+export interface CustomerReportReceipt {
+  id: number;
+  cliente_id: number;
+  cliente_nome: string;
+  cliente_cpf: string;
+  descricao: string;
+  criado_em: string;
+  valor_total: number;
+  valor_pago: number;
+  valor_falta: number;
+  pagamentos: CustomerReportPayment[];
+}
+
+export interface CustomerReport {
+  filtros: CustomerReportFilters;
+  recibos: CustomerReportReceipt[];
+  valor_total_contratado: number;
+  valor_pago_no_periodo: number;
+  valor_em_aberto: number;
+}
+
+export type UpdateState =
+  | { status: "disabled"; message: string }
+  | { status: "checking"; message: string }
+  | { status: "available"; version: string; message: string }
+  | { status: "downloading"; version: string; percent: number; message: string }
+  | { status: "downloaded"; version: string; message: string }
+  | { status: "error"; message: string };
+
+export interface DpayApi {
+  getCompany(): Promise<CompanyProfile>;
+  saveCompany(input: CompanyInput): Promise<CompanyProfile>;
+  importMedia(kind: MediaKind): Promise<string | null>;
+  saveSignature(dataUrl: string): Promise<string>;
+  readMedia(filePath: string | null): Promise<string | null>;
+  listCustomers(search: string): Promise<Customer[]>;
+  saveCustomer(input: CustomerInput): Promise<Customer>;
+  deleteCustomer(id: number): Promise<void>;
+  getCustomerReport(filters: CustomerReportFilters): Promise<CustomerReport>;
+  listReceipts(): Promise<ReceiptSummary[]>;
+  getReceipt(id: number): Promise<ReceiptDetails>;
+  saveReceipt(input: ReceiptInput): Promise<number>;
+  exportReceiptPdf(id: number): Promise<string>;
+  openReceiptPdf(id: number): Promise<void>;
+  openReceiptFolder(id: number): Promise<void>;
+  exportBackup(): Promise<string | null>;
+  restoreBackup(): Promise<boolean>;
+  checkForUpdates(): Promise<UpdateState>;
+  downloadUpdate(): Promise<void>;
+  installUpdate(): Promise<void>;
+  onUpdateState(listener: (state: UpdateState) => void): () => void;
+}

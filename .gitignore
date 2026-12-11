@@ -1,0 +1,30 @@
+# Dependências
+node_modules/
+
+# Saídas de build e instaladores do Windows
+out/
+dist/
+release/
+
+# Logs e arquivos temporários
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tsbuildinfo
+
+# Arquivos locais do sistema operacional e editores
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/tasks.json
+!.vscode/launch.json
+.idea/
+
+# Variáveis de ambiente e segredos locais (caso existam)
+.env
+.env.*
+!.env.example

@@ -1,0 +1,116 @@
+import { useEffect, useMemo, useState } from "react";
+import type { ReceiptSummary } from "../../shared/types";
+import { formatCurrency } from "../../shared/money";
+
+export default function ReceiptsPage({
+  onCreate,
+  onOpen,
+  onEdit,
+}: {
+  onCreate: () => void;
+  onOpen: (id: number) => void;
+  onEdit: (id: number) => void;
+}) {
+  const [receipts, setReceipts] = useState<ReceiptSummary[]>([]);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    void window.dpay.listReceipts()
+      .then((result) => {
+        if (active) setReceipts(result);
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(errorMessage(cause));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const filtered = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase("pt-BR");
+    if (!term) return receipts;
+    return receipts.filter((receipt) =>
+      receipt.cliente_nome.toLocaleLowerCase("pt-BR").includes(term) ||
+      receipt.descricao.toLocaleLowerCase("pt-BR").includes(term),
+    );
+  }, [receipts, search]);
+
+  return (
+    <section>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">DOCUMENTOS</div>
+          <h1>Recibos</h1>
+          <p>Consulte, edite e exporte os recibos dos seus clientes.</p>
+        </div>
+        <button className="button primary" onClick={onCreate}>Novo recibo</button>
+      </div>
+      <div className="list-toolbar">
+        <label className="search-field">
+          <span className="sr-only">Buscar recibos</span>
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Buscar por cliente ou descrição"
+          />
+        </label>
+        <span className="result-count">{filtered.length} {filtered.length === 1 ? "recibo" : "recibos"}</span>
+      </div>
+      {error && <p className="form-message error-message" role="alert">{error}</p>}
+      {loading ? (
+        <p className="empty-state">Carregando recibos…</p>
+      ) : filtered.length === 0 ? (
+        <div className="empty-state">
+          <h2>{search ? "Nenhum recibo encontrado" : "Nenhum recibo emitido"}</h2>
+          <p>{search ? "Tente buscar por outro cliente ou descrição." : "Crie um recibo para começar seu histórico."}</p>
+        </div>
+      ) : (
+        <div className="receipt-list">
+          {filtered.map((receipt) => (
+            <article className="receipt-row" key={receipt.id}>
+              <button className="receipt-main" onClick={() => onOpen(receipt.id)}>
+                <span className="receipt-id">RECIBO {String(receipt.id).padStart(5, "0")}</span>
+                <strong>{receipt.cliente_nome}</strong>
+                <span className="receipt-description">{receipt.descricao}</span>
+              </button>
+              <div className="receipt-meta">
+                <strong className="tabular">{formatCurrency(receipt.valor_total)}</strong>
+                <span>{formatShortDate(receipt.criado_em)}</span>
+                <span className={receipt.status_assinatura === "ASSINADO" ? "receipt-status signed" : "receipt-status"}>
+                  {receipt.status_assinatura === "ASSINADO" ? "Assinado" : "Pendente"}
+                </span>
+              </div>
+              <div className="receipt-row-actions">
+                <button
+                  className="button secondary compact"
+                  disabled={receipt.status_assinatura === "ASSINADO"}
+                  onClick={() => onEdit(receipt.id)}
+                >
+                  Editar
+                </button>
+                <button className="button secondary compact" onClick={() => onOpen(receipt.id)}>
+                  Visualizar
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function formatShortDate(value: string): string {
+  const [year, month, day] = value.slice(0, 10).split("-");
+  return `${day}/${month}/${year}`;
+}
+
+function errorMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : "Não foi possível carregar os recibos.";
+}

@@ -1,0 +1,75 @@
+{
+  "name": "dpay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aplicativo desktop dPay para Windows",
+  "license": "MIT",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit",
+    "package:win": "electron-vite build && electron-builder --win nsis",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "better-sqlite3": "^13.2.0",
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "^0.5.7",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^24.0.10",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.0.12",
+    "electron-vite": "^4.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  },
+  "build": {
+    "appId": "br.dpay.desktop",
+    "productName": "dPay",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "diogocorreadcs",
+        "repo": "dPay",
+        "releaseType": "release",
+        "channel": "latest"
+      }
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**/*",
+      "assets/dpay-logo.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "assets/dpay.ico",
+        "to": "assets/dpay.ico"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/dpay.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "installerIcon": "assets/dpay.ico",
+      "uninstallerIcon": "assets/dpay.ico",
+      "installerHeaderIcon": "assets/dpay.ico"
+    }
+  }
+}

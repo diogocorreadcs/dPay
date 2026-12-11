@@ -1,0 +1,160 @@
+import path from "node:path";
+import { app, BrowserWindow, ipcMain } from "electron";
+import { createAppPaths, openDatabase } from "./database/connection";
+import { CompanyRepository } from "./repositories/companyRepository";
+import { CustomerRepository } from "./repositories/customerRepository";
+import { CustomerReportRepository } from "./repositories/customerReportRepository";
+import { ReceiptRepository } from "./repositories/receiptRepository";
+import { BackupService } from "./services/backupService";
+import { MediaService } from "./services/mediaService";
+import { ReceiptPdfService } from "./services/receiptPdfService";
+import { UpdateService } from "./services/updateService";
+import type {
+  CompanyInput,
+  CustomerInput,
+  CustomerReportFilters,
+  MediaKind,
+  ReceiptInput,
+} from "../shared/types";
+
+app.setName("dPay");
+
+let mainWindow: BrowserWindow | null = null;
+const paths = createAppPaths(app.getPath("appData"));
+let database = openDatabase(paths.database);
+const companyRepository = new CompanyRepository(() => database);
+const customerRepository = new CustomerRepository(() => database);
+const customerReportRepository = new CustomerReportRepository(() => database);
+const receiptRepository = new ReceiptRepository(() => database);
+const mediaService = new MediaService(paths);
+const receiptPdfService = new ReceiptPdfService(paths, mediaService);
+const updateService = new UpdateService(() => mainWindow, app.isPackaged);
+const backupService = new BackupService(
+  paths,
+  () => database,
+  (replacement) => {
+    database = replacement;
+  },
+);
+
+function registerHandlers(): void {
+  ipcMain.handle("company:get", () => companyRepository.get());
+  ipcMain.handle("company:save", (_event, input: CompanyInput) =>
+    companyRepository.save(input),
+  );
+  ipcMain.handle("media:import", (event, kind: MediaKind) => {
+    if (kind !== "logo" && kind !== "company-signature") {
+      throw new Error("Tipo de imagem inválido.");
+    }
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (!window) throw new Error("A janela do aplicativo não está disponível.");
+    return mediaService.importImage(window, kind);
+  });
+  ipcMain.handle("media:save-signature", (_event, dataUrl: string) =>
+    mediaService.saveSignature(dataUrl),
+  );
+  ipcMain.handle("media:read", (_event, filePath: string | null) =>
+    mediaService.read(filePath),
+  );
+  ipcMain.handle("customers:list", (_event, search: string) =>
+    customerRepository.list(search),
+  );
+  ipcMain.handle("customers:save", (_event, input: CustomerInput) =>
+    customerRepository.save(input),
+  );
+  ipcMain.handle("customers:delete", (_event, id: number) => {
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error("Cliente inválido.");
+    customerRepository.delete(id);
+  });
+  ipcMain.handle("customers:report", (_event, filters: CustomerReportFilters) =>
+    customerReportRepository.get(filters),
+  );
+  ipcMain.handle("receipts:list", () => receiptRepository.list());
+  ipcMain.handle("receipts:get", (_event, id: number) => {
+    validateReceiptId(id);
+    return receiptRepository.get(id);
+  });
+  ipcMain.handle("receipts:save", (_event, input: ReceiptInput) =>
+    receiptRepository.save(input),
+  );
+  ipcMain.handle("receipts:export-pdf", async (event, id: number) => {
+    validateReceiptId(id);
+    const receipt = receiptRepository.get(id);
+    const exported = await receiptPdfService.export(receipt, companyRepository.get());
+    receiptRepository.setPdfPath(id, exported.fileName);
+    return exported.filePath;
+  });
+  ipcMain.handle("receipts:open-pdf", (_event, id: number) => {
+    validateReceiptId(id);
+    const receipt = receiptRepository.get(id);
+    if (!receipt.pdf_path) throw new Error("Este recibo ainda não tem PDF exportado.");
+    return receiptPdfService.open(receipt.pdf_path);
+  });
+  ipcMain.handle("receipts:open-folder", (_event, id: number) => {
+    validateReceiptId(id);
+    const receipt = receiptRepository.get(id);
+    if (!receipt.pdf_path) throw new Error("Este recibo ainda não tem PDF exportado.");
+    receiptPdfService.openFolder(receipt.pdf_path);
+  });
+  ipcMain.handle("backup:export", async (event) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (!window) throw new Error("A janela do aplicativo não está disponível.");
+    return backupService.export(window);
+  });
+  ipcMain.handle("backup:restore", async (event) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (!window) throw new Error("A janela do aplicativo não está disponível.");
+    return backupService.restore(window);
+  });
+  ipcMain.handle("updates:check", () => updateService.check());
+  ipcMain.handle("updates:download", () => updateService.download());
+  ipcMain.handle("updates:install", () => updateService.install());
+}
+
+function validateReceiptId(id: number): void {
+  if (!Number.isSafeInteger(id) || id < 1) throw new Error("Recibo inválido.");
+}
+
+function createWindow(): void {
+  const iconBasePath = app.isPackaged ? process.resourcesPath : app.getAppPath();
+  mainWindow = new BrowserWindow({
+    width: 1180,
+    height: 800,
+    minWidth: 820,
+    minHeight: 620,
+    backgroundColor: "#F6F9F7",
+    icon: path.join(iconBasePath, "assets", "dpay.ico"),
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, "../preload/index.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  mainWindow.once("ready-to-show", () => mainWindow?.show());
+
+  if (process.env.ELECTRON_RENDERER_URL) {
+    void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
+  } else {
+    void mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
+  }
+}
+
+app.whenReady().then(() => {
+  registerHandlers();
+  createWindow();
+  updateService.start();
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});
+
+app.on("before-quit", () => {
+  updateService.stop();
+  if (database.open) database.close();
+});
