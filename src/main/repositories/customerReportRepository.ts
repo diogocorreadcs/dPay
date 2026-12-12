@@ -19,6 +19,7 @@ interface ReceiptRow {
   criado_em: string;
   valor_total: number;
   valor_pago: number;
+  nota_fiscal_emitida: number;
   pagamento_id: number | null;
   data_pagamento: string | null;
   pagamento_valor: number | null;
@@ -40,7 +41,7 @@ export class CustomerReportRepository {
     const rows = this.getDb()
       .prepare(
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, c.cpf AS cliente_cpf,
-                r.descricao, r.criado_em, r.valor_total,
+                r.descricao, r.criado_em, r.valor_total, r.nota_fiscal_emitida,
                 COALESCE(payment_totals.valor_pago, r.valor_pago) AS valor_pago,
                 p.id AS pagamento_id, p.data_pagamento, p.valor AS pagamento_valor,
                 p.forma_pagamento
@@ -71,6 +72,7 @@ export class CustomerReportRepository {
           valor_total: row.valor_total,
           valor_pago: row.valor_pago,
           valor_falta: Math.max(0, row.valor_total - row.valor_pago),
+          nota_fiscal_emitida: row.nota_fiscal_emitida === 1,
           pagamentos: [],
           hasRecordedPayments: row.pagamento_id !== null,
         };
@@ -189,9 +191,7 @@ export class CustomerReportRepository {
       );
     }
 
-    const calendarYears = [...new Set(
-      [...annualStatus.values()].flatMap((customerYears) => [...customerYears.keys()]),
-    )].sort((first, second) => second - first);
+    const calendarYears = this.getIssueYears();
     const calendars: CustomerReportCalendar[] = includedClients.flatMap(([customerId]) =>
       calendarYears.map((year) => ({
         cliente_id: customerId,
@@ -215,6 +215,19 @@ export class CustomerReportRepository {
       ),
       valor_em_aberto: receipts.reduce((sum, receipt) => sum + receipt.valor_falta, 0),
     };
+  }
+
+  private getIssueYears(): number[] {
+    const rows = this.getDb()
+      .prepare(
+        `SELECT DISTINCT CAST(substr(criado_em, 1, 4) AS INTEGER) AS year
+         FROM recibos
+         WHERE CAST(substr(criado_em, 1, 4) AS INTEGER) BETWEEN 1900 AND 9999
+         ORDER BY year DESC`,
+      )
+      .all() as Array<{ year: number }>;
+    return [...new Set([new Date().getFullYear(), ...rows.map((row) => row.year)])]
+      .sort((first, second) => second - first);
   }
 }
 

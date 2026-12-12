@@ -42,6 +42,7 @@ export default function ReceiptEditorPage({
   const lastGeneratedDescription = useRef("");
   const [totalInput, setTotalInput] = useState("");
   const [paidInput, setPaidInput] = useState("0,00");
+  const [invoiceIssued, setInvoiceIssued] = useState(false);
   const [payments, setPayments] = useState<PaymentDraft[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -61,6 +62,7 @@ export default function ReceiptEditorPage({
         if (receipt) {
           setCustomerId(String(receipt.cliente_id));
           setDescription(receipt.descricao);
+          setInvoiceIssued(receipt.nota_fiscal_emitida);
           setTotalInput(centsToMoneyInput(receipt.valor_total));
           setPaidInput(centsToMoneyInput(receipt.valor_pago));
           setPayments(receipt.pagamentos.map((payment) => ({
@@ -69,9 +71,9 @@ export default function ReceiptEditorPage({
             valor: centsToMoneyInput(payment.valor),
             forma_pagamento: payment.forma_pagamento,
           })));
-          if (receipt.status_assinatura === "ASSINADO") {
+          if (receipt.status_assinatura === "ASSINADO" || receipt.empresa_assinou) {
             setIsSigned(true);
-            setError("Recibos assinados não podem ser alterados.");
+            setError("Este recibo possui assinatura registrada e não pode ser alterado. Desmarque a assinatura na visualização para editar.");
           }
         } else {
           setCustomerId(initialCustomer ? String(initialCustomer.id) : "");
@@ -179,6 +181,7 @@ export default function ReceiptEditorPage({
       descricao: description,
       valor_total: total,
       valor_pago: payments.length > 0 ? paymentSum : moneyToCents(paidInput),
+      nota_fiscal_emitida: invoiceIssued,
       pagamentos: payments.map((payment) => ({
         data_pagamento: payment.data_pagamento,
         valor: moneyToCents(payment.valor),
@@ -365,6 +368,15 @@ export default function ReceiptEditorPage({
                   />
                 </label>
               )}
+              <label className="invoice-toggle span-two">
+                <input
+                  type="checkbox"
+                  checked={invoiceIssued}
+                  disabled={isSigned}
+                  onChange={(event) => setInvoiceIssued(event.target.checked)}
+                />
+                <span>Nota fiscal emitida para este recibo</span>
+              </label>
             </div>
           </section>
 

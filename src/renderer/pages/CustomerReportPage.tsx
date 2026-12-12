@@ -333,6 +333,9 @@ export default function CustomerReportPage({
                   {calendarYears.map((year) => <option key={year} value={year}>{year}</option>)}
                 </select>
               </label>
+              <p className="calendar-definition">
+                O calendário agrupa recibos pela data de emissão; os filtros de período usam a data do pagamento.
+              </p>
               <div className="calendar-legend" aria-label="Legenda do calendário">
                 <span><i className="paid" />Quitado</span>
                 <span><i className="pending" />Pendente</span>

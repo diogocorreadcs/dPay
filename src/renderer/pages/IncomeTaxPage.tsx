@@ -75,7 +75,7 @@ export default function IncomeTaxPage() {
         <div>
           <div className="eyebrow">ORGANIZAÇÃO ANUAL</div>
           <h1>Declaração de Imposto de Renda</h1>
-          <p>Demonstrativo de recebimentos e recibos para conferência do IRPF.</p>
+          <p>Contratado e saldo usam a emissão do recibo; recebido usa a data do pagamento. A referência do serviço não altera os agrupamentos.</p>
         </div>
         <div className="income-tax-actions">
           <label className="field income-tax-year">
@@ -117,9 +117,25 @@ export default function IncomeTaxPage() {
       ) : (
         <div className="income-tax-report">
           <section className="income-tax-summary" aria-label="Resumo anual">
-            <TaxSummary label="Total contratado no ano" value={activeReport.resumo.valor_contratado} />
-            <TaxSummary label="Total recebido no ano" value={activeReport.resumo.valor_recebido} />
-            <TaxSummary label="Saldo pendente atual dos recibos do ano" value={activeReport.resumo.saldo_pendente} pending />
+            <TaxSummary
+              label="Total contratado no ano"
+              value={activeReport.resumo.valor_contratado}
+              withInvoice={activeReport.resumo.contratado_com_nota_fiscal}
+              withoutInvoice={activeReport.resumo.contratado_sem_nota_fiscal}
+            />
+            <TaxSummary
+              label="Total recebido no ano"
+              value={activeReport.resumo.valor_recebido}
+              withInvoice={activeReport.resumo.recebido_com_nota_fiscal}
+              withoutInvoice={activeReport.resumo.recebido_sem_nota_fiscal}
+            />
+            <TaxSummary
+              label="Saldo pendente atual"
+              value={activeReport.resumo.saldo_pendente}
+              withInvoice={activeReport.resumo.pendente_com_nota_fiscal}
+              withoutInvoice={activeReport.resumo.pendente_sem_nota_fiscal}
+              pending
+            />
             <div className="income-tax-total">
               <span>Clientes / recibos no período</span>
               <strong>{activeReport.resumo.clientes_count} / {activeReport.resumo.recibos_count}</strong>
@@ -130,18 +146,26 @@ export default function IncomeTaxPage() {
             <div className="section-heading-row">
               <div>
                 <h2>Recebimentos por mês</h2>
-                <p>Valores agrupados pela data do pagamento.</p>
+                <p>Valores separados conforme a nota fiscal vinculada ao recibo; agrupamento pela data do pagamento.</p>
               </div>
             </div>
             <div className="table-scroll">
               <table className="income-tax-table monthly-table">
                 <thead>
-                  <tr><th>Mês</th><th>Valor recebido</th><th>Pagamentos</th></tr>
+                  <tr>
+                    <th>Mês</th>
+                    <th>Recebido com NF</th>
+                    <th>Recebido sem NF</th>
+                    <th>Total recebido</th>
+                    <th>Pagamentos</th>
+                  </tr>
                 </thead>
                 <tbody>
                   {activeReport.meses.map((month) => (
                     <tr key={month.mes}>
                       <th scope="row">{monthNames[month.mes - 1]}</th>
+                      <td className="tabular">{formatCurrency(month.recebido_com_nota_fiscal)}</td>
+                      <td className="tabular">{formatCurrency(month.recebido_sem_nota_fiscal)}</td>
                       <td className="tabular">{formatCurrency(month.valor_recebido)}</td>
                       <td className="tabular">{month.pagamentos_count}</td>
                     </tr>
@@ -155,7 +179,7 @@ export default function IncomeTaxPage() {
             <div className="section-heading-row">
               <div>
                 <h2>Detalhamento por cliente / pagador</h2>
-                <p>Contratos emitidos no ano e recebimentos com data no ano selecionado.</p>
+                <p>Contratado e saldo usam o ano de emissão; recebido usa o ano dos pagamentos. A classificação fiscal segue a marcação do recibo.</p>
               </div>
             </div>
             <div className="table-scroll">
@@ -164,21 +188,25 @@ export default function IncomeTaxPage() {
                   <tr>
                     <th>Cliente / pagador</th>
                     <th>CPF</th>
-                    <th>Total recebido</th>
-                    <th>Total contratado</th>
+                    <th>Recebido com NF</th>
+                    <th>Recebido sem NF</th>
+                    <th>Contratado com NF</th>
+                    <th>Contratado sem NF</th>
                     <th>Recibos</th>
                     <th>Pagamentos</th>
                   </tr>
                 </thead>
                 <tbody>
                   {activeReport.clientes.length === 0 ? (
-                    <tr><td className="empty-cell" colSpan={6}>Nenhum lançamento neste ano-calendário.</td></tr>
+                    <tr><td className="empty-cell" colSpan={8}>Nenhum lançamento neste ano-calendário.</td></tr>
                   ) : activeReport.clientes.map((customer) => (
                     <tr key={customer.cliente_id}>
                       <th scope="row">{customer.nome}</th>
                       <td className="tabular">{customer.cpf ? formatCpf(customer.cpf) : "Não informado"}</td>
-                      <td className="tabular">{formatCurrency(customer.valor_recebido)}</td>
-                      <td className="tabular">{formatCurrency(customer.valor_contratado)}</td>
+                      <td className="tabular">{formatCurrency(customer.recebido_com_nota_fiscal)}</td>
+                      <td className="tabular">{formatCurrency(customer.recebido_sem_nota_fiscal)}</td>
+                      <td className="tabular">{formatCurrency(customer.contratado_com_nota_fiscal)}</td>
+                      <td className="tabular">{formatCurrency(customer.contratado_sem_nota_fiscal)}</td>
                       <td className="tabular">{customer.recibos_count}</td>
                       <td className="tabular">{customer.pagamentos_count}</td>
                     </tr>
@@ -197,16 +225,22 @@ export default function IncomeTaxPage() {
 function TaxSummary({
   label,
   value,
+  withInvoice,
+  withoutInvoice,
   pending = false,
 }: {
   label: string;
   value: number;
+  withInvoice: number;
+  withoutInvoice: number;
   pending?: boolean;
 }) {
   return (
     <div className={pending ? "income-tax-total pending" : "income-tax-total"}>
       <span>{label}</span>
       <strong className="tabular">{formatCurrency(value)}</strong>
+      <small>Com nota fiscal <b className="tabular">{formatCurrency(withInvoice)}</b></small>
+      <small>Sem nota fiscal <b className="tabular">{formatCurrency(withoutInvoice)}</b></small>
     </div>
   );
 }
@@ -216,18 +250,24 @@ function buildSummaryText(report: AnnualTaxReport): string {
     `dPay — Demonstrativo anual para conferência do IRPF`,
     `Ano-calendário: ${report.ano_calendario}`,
     `Total contratado no ano: ${formatCurrency(report.resumo.valor_contratado)}`,
+    `Contratado com nota fiscal: ${formatCurrency(report.resumo.contratado_com_nota_fiscal)}`,
+    `Contratado sem nota fiscal: ${formatCurrency(report.resumo.contratado_sem_nota_fiscal)}`,
     `Total recebido no ano: ${formatCurrency(report.resumo.valor_recebido)}`,
+    `Recebido com nota fiscal: ${formatCurrency(report.resumo.recebido_com_nota_fiscal)}`,
+    `Recebido sem nota fiscal: ${formatCurrency(report.resumo.recebido_sem_nota_fiscal)}`,
     `Saldo pendente atual dos recibos do ano: ${formatCurrency(report.resumo.saldo_pendente)}`,
+    `Pendente com nota fiscal: ${formatCurrency(report.resumo.pendente_com_nota_fiscal)}`,
+    `Pendente sem nota fiscal: ${formatCurrency(report.resumo.pendente_sem_nota_fiscal)}`,
     `Clientes: ${report.resumo.clientes_count} | Recibos: ${report.resumo.recibos_count}`,
     "",
     "Recebimentos por mês:",
     ...report.meses.map((month) =>
-      `${shortMonthNames[month.mes - 1]}: ${formatCurrency(month.valor_recebido)} (${month.pagamentos_count} pagamentos)`,
+      `${shortMonthNames[month.mes - 1]} — com NF ${formatCurrency(month.recebido_com_nota_fiscal)} | sem NF ${formatCurrency(month.recebido_sem_nota_fiscal)} | total ${formatCurrency(month.valor_recebido)} (${month.pagamentos_count} pagamentos)`,
     ),
     "",
     "Detalhamento por cliente/pagador:",
     ...report.clientes.map((customer) =>
-      `${customer.nome} — CPF ${customer.cpf ? formatCpf(customer.cpf) : "não informado"} | Recebido ${formatCurrency(customer.valor_recebido)} | Contratado ${formatCurrency(customer.valor_contratado)} | ${customer.recibos_count} recibos | ${customer.pagamentos_count} pagamentos`,
+      `${customer.nome} — CPF ${customer.cpf ? formatCpf(customer.cpf) : "não informado"} | Recebido com NF ${formatCurrency(customer.recebido_com_nota_fiscal)} / sem NF ${formatCurrency(customer.recebido_sem_nota_fiscal)} | Contratado com NF ${formatCurrency(customer.contratado_com_nota_fiscal)} / sem NF ${formatCurrency(customer.contratado_sem_nota_fiscal)} | ${customer.recibos_count} recibos | ${customer.pagamentos_count} pagamentos`,
     ),
     "",
   ];

@@ -183,6 +183,9 @@ export default function ReceiptViewPage({
         <p className={`receipt-payment-status ${receipt.status_pagamento === "QUITADO" ? "paid" : "pending"}`}>
           Situação financeira: {receipt.status_pagamento === "QUITADO" ? "Quitado" : "Saldo pendente"}
         </p>
+        <p className={`receipt-invoice-status ${receipt.nota_fiscal_emitida ? "issued" : ""}`}>
+          Nota fiscal: {receipt.nota_fiscal_emitida ? "Emitida" : "Não emitida"}
+        </p>
         <p className="receipt-created">Criado em {formatLongDate(receipt.criado_em)}</p>
 
         <section className="receipt-paper-section">

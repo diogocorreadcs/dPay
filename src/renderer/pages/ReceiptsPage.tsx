@@ -78,6 +78,9 @@ export default function ReceiptsPage({
                 <span className="receipt-id">RECIBO {String(receipt.id).padStart(5, "0")}</span>
                 <strong>{receipt.cliente_nome}</strong>
                 <span className="receipt-description">{receipt.descricao}</span>
+                <span className={`receipt-invoice-status ${receipt.nota_fiscal_emitida ? "issued" : ""}`}>
+                  {receipt.nota_fiscal_emitida ? "Nota fiscal emitida" : "Sem nota fiscal"}
+                </span>
               </button>
               <div className="receipt-meta">
                 <strong className="tabular">{formatCurrency(receipt.valor_total)}</strong>

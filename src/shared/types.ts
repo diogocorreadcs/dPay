@@ -68,6 +68,7 @@ export interface ReceiptSummary {
   descricao: string;
   valor_total: number;
   valor_pago: number;
+  nota_fiscal_emitida: boolean;
   status_pagamento: "QUITADO" | "PENDENTE";
   status_assinatura: "PENDENTE" | "ASSINADO";
   empresa_assinou: boolean;
@@ -92,6 +93,7 @@ export interface ReceiptInput {
   descricao: string;
   valor_total: number;
   valor_pago: number;
+  nota_fiscal_emitida: boolean;
   pagamentos: ReceiptPaymentInput[];
 }
 
@@ -126,6 +128,7 @@ export interface CustomerReportReceipt {
   valor_total: number;
   valor_pago: number;
   valor_falta: number;
+  nota_fiscal_emitida: boolean;
   pagamentos: CustomerReportPayment[];
 }
 
@@ -153,14 +156,22 @@ export interface AnnualTaxReport {
   anos_disponiveis: number[];
   resumo: {
     valor_contratado: number;
+    contratado_com_nota_fiscal: number;
+    contratado_sem_nota_fiscal: number;
     valor_recebido: number;
+    recebido_com_nota_fiscal: number;
+    recebido_sem_nota_fiscal: number;
     saldo_pendente: number;
+    pendente_com_nota_fiscal: number;
+    pendente_sem_nota_fiscal: number;
     clientes_count: number;
     recibos_count: number;
   };
   meses: Array<{
     mes: number;
     valor_recebido: number;
+    recebido_com_nota_fiscal: number;
+    recebido_sem_nota_fiscal: number;
     pagamentos_count: number;
   }>;
   clientes: Array<{
@@ -168,7 +179,14 @@ export interface AnnualTaxReport {
     nome: string;
     cpf: string;
     valor_recebido: number;
+    recebido_com_nota_fiscal: number;
+    recebido_sem_nota_fiscal: number;
     valor_contratado: number;
+    contratado_com_nota_fiscal: number;
+    contratado_sem_nota_fiscal: number;
+    saldo_pendente: number;
+    pendente_com_nota_fiscal: number;
+    pendente_sem_nota_fiscal: number;
     recibos_count: number;
     pagamentos_count: number;
   }>;

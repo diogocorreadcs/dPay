@@ -38,6 +38,7 @@ const schema = `
     descricao TEXT NOT NULL,
     valor_total INTEGER NOT NULL CHECK (valor_total > 0),
     valor_pago INTEGER NOT NULL DEFAULT 0 CHECK (valor_pago >= 0),
+    nota_fiscal_emitida INTEGER NOT NULL DEFAULT 0 CHECK (nota_fiscal_emitida IN (0, 1)),
     status_assinatura TEXT NOT NULL DEFAULT 'PENDENTE'
       CHECK (status_assinatura IN ('PENDENTE', 'ASSINADO')),
     empresa_assinou INTEGER NOT NULL DEFAULT 0 CHECK (empresa_assinou IN (0, 1)),
@@ -90,6 +91,7 @@ export function openDatabase(filePath: string): Database.Database {
     removeOnlineSignatureToken(db);
   }
   ensureReceiptSignatureColumns(db);
+  ensureReceiptInvoiceColumn(db);
   reconcileReceiptPayments(db);
   return db;
 }
@@ -117,6 +119,17 @@ function ensureReceiptSignatureColumns(db: Database.Database): void {
   })();
 }
 
+function ensureReceiptInvoiceColumn(db: Database.Database): void {
+  const columns = db.pragma("table_info(recibos)") as Array<{ name: string }>;
+  if (columns.some((column) => column.name === "nota_fiscal_emitida")) return;
+  db.transaction(() => {
+    db.exec(
+      "ALTER TABLE recibos ADD COLUMN nota_fiscal_emitida INTEGER NOT NULL DEFAULT 0 CHECK (nota_fiscal_emitida IN (0, 1))",
+    );
+    db.exec("UPDATE recibos SET pdf_path = NULL WHERE pdf_path IS NOT NULL");
+  })();
+}
+
 function reconcileReceiptPayments(db: Database.Database): void {
   db.transaction(() => {
     db.prepare(
@@ -140,6 +153,9 @@ function reconcileReceiptPayments(db: Database.Database): void {
 }
 
 function removeOnlineSignatureToken(db: Database.Database): void {
+  const previousColumns = db.pragma("table_info(recibos)") as Array<{ name: string }>;
+  const hadInvoiceColumn = previousColumns.some((column) => column.name === "nota_fiscal_emitida");
+  const invoiceValue = hadInvoiceColumn ? "nota_fiscal_emitida" : "0";
   db.pragma("foreign_keys = OFF");
   try {
     db.transaction(() => {
@@ -150,6 +166,7 @@ function removeOnlineSignatureToken(db: Database.Database): void {
           descricao TEXT NOT NULL,
           valor_total INTEGER NOT NULL CHECK (valor_total > 0),
           valor_pago INTEGER NOT NULL DEFAULT 0 CHECK (valor_pago >= 0),
+          nota_fiscal_emitida INTEGER NOT NULL DEFAULT 0 CHECK (nota_fiscal_emitida IN (0, 1)),
           status_assinatura TEXT NOT NULL DEFAULT 'PENDENTE'
             CHECK (status_assinatura IN ('PENDENTE', 'ASSINADO')),
           assinatura_cliente_path TEXT,
@@ -158,10 +175,10 @@ function removeOnlineSignatureToken(db: Database.Database): void {
           pdf_path TEXT
         );
         INSERT INTO recibos_local_only (
-          id, cliente_id, descricao, valor_total, valor_pago, status_assinatura,
+          id, cliente_id, descricao, valor_total, valor_pago, nota_fiscal_emitida, status_assinatura,
           assinatura_cliente_path, assinado_em, criado_em, pdf_path
         )
-        SELECT id, cliente_id, descricao, valor_total, valor_pago, status_assinatura,
+        SELECT id, cliente_id, descricao, valor_total, valor_pago, ${invoiceValue}, status_assinatura,
                assinatura_cliente_path, assinado_em, criado_em, pdf_path
         FROM recibos;
         DROP TABLE recibos;

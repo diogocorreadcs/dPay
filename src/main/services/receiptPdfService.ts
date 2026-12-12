@@ -106,6 +106,7 @@ export class ReceiptPdfService {
           .payment-status { margin: -7px 0 8px; font-size: 9pt; font-weight: 650; }
           .payment-status.paid { color: #146B43; }
           .payment-status.pending { color: #8A5600; }
+          .invoice-status { margin: -2px 0 8px; color: #4B6156; font-size: 9pt; }
           .created { margin-bottom: 23px; color: #4B6156; font-size: 9pt; text-align: right; }
           section { margin-top: 19px; }
           section h2 { margin-bottom: 9px; font-size: 11pt; font-weight: 700; }
@@ -155,6 +156,7 @@ export class ReceiptPdfService {
             <p class="payment-status ${receipt.status_pagamento === "QUITADO" ? "paid" : "pending"}">
               Situação financeira: ${receipt.status_pagamento === "QUITADO" ? "Quitado" : "Saldo pendente"}
             </p>
+            <p class="invoice-status">Nota fiscal: ${receipt.nota_fiscal_emitida ? "Emitida" : "Não emitida"}</p>
             <p class="created">Criado em ${escapeHtml(formatLongDate(receipt.criado_em))}</p>
           </section>
           <section>

@@ -9,8 +9,9 @@ import { paymentMethods } from "../../shared/types";
 
 const validPaymentMethods = new Set<string>(paymentMethods);
 
-type ReceiptSummaryRow = Omit<ReceiptSummary, "empresa_assinou"> & {
+type ReceiptSummaryRow = Omit<ReceiptSummary, "empresa_assinou" | "nota_fiscal_emitida"> & {
   empresa_assinou: number;
+  nota_fiscal_emitida: number;
 };
 
 export class ReceiptRepository {
@@ -20,7 +21,7 @@ export class ReceiptRepository {
     const rows = this.getDb()
       .prepare(
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, r.descricao,
-                r.valor_total,
+                r.valor_total, r.nota_fiscal_emitida,
                 COALESCE(payment_totals.valor_pago, r.valor_pago) AS valor_pago,
                 CASE WHEN COALESCE(payment_totals.valor_pago, r.valor_pago) >= r.valor_total
                      THEN 'QUITADO' ELSE 'PENDENTE' END AS status_pagamento,
@@ -38,7 +39,11 @@ export class ReceiptRepository {
          ORDER BY r.criado_em DESC, r.id DESC`,
       )
       .all() as ReceiptSummaryRow[];
-    return rows.map((row) => ({ ...row, empresa_assinou: row.empresa_assinou === 1 }));
+    return rows.map((row) => ({
+      ...row,
+      empresa_assinou: row.empresa_assinou === 1,
+      nota_fiscal_emitida: row.nota_fiscal_emitida === 1,
+    }));
   }
 
   get(id: number): ReceiptDetails {
@@ -46,7 +51,7 @@ export class ReceiptRepository {
     const row = db
       .prepare(
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, c.cpf AS cliente_cpf,
-                r.descricao, r.valor_total,
+                r.descricao, r.valor_total, r.nota_fiscal_emitida,
                 COALESCE(
                   (SELECT SUM(p.valor) FROM recibo_pagamentos p WHERE p.recibo_id = r.id),
                   r.valor_pago
@@ -64,9 +69,19 @@ export class ReceiptRepository {
          JOIN clientes c ON c.id = r.cliente_id
          WHERE r.id = ?`,
       )
-      .get(id) as (Omit<ReceiptDetails, "empresa_assinou"> & { empresa_assinou: number }) | undefined;
+      .get(id) as (
+        Omit<ReceiptDetails, "empresa_assinou" | "nota_fiscal_emitida"> & {
+          empresa_assinou: number;
+          nota_fiscal_emitida: number;
+        }
+      ) | undefined;
     if (!row) throw new Error("Este recibo não foi encontrado.");
-    const receipt: ReceiptDetails = { ...row, empresa_assinou: row.empresa_assinou === 1, pagamentos: [] };
+    const receipt: ReceiptDetails = {
+      ...row,
+      empresa_assinou: row.empresa_assinou === 1,
+      nota_fiscal_emitida: row.nota_fiscal_emitida === 1,
+      pagamentos: [],
+    };
     receipt.pagamentos = db
       .prepare(
         `SELECT id, recibo_id, data_pagamento, valor, forma_pagamento
@@ -121,6 +136,9 @@ export class ReceiptRepository {
     if (!isPositiveInteger(input.valor_total)) {
       throw new Error("O valor total precisa ser maior que zero.");
     }
+    if (typeof input.nota_fiscal_emitida !== "boolean") {
+      throw new Error("Informe se foi emitida nota fiscal para este recibo.");
+    }
     if (!Array.isArray(input.pagamentos)) {
       throw new Error("O extrato de pagamentos é inválido.");
     }
@@ -159,21 +177,31 @@ export class ReceiptRepository {
         db.prepare(
           `UPDATE recibos
            SET cliente_id = ?, descricao = ?, valor_total = ?, valor_pago = ?,
+               nota_fiscal_emitida = ?,
                pdf_path = NULL
            WHERE id = ?`,
-        ).run(input.cliente_id, descricao, input.valor_total, paid, input.id);
-        db.prepare("DELETE FROM recibo_pagamentos WHERE recibo_id = ?").run(input.id);
-        receiptId = input.id;
-      } else {
-        const result = db.prepare(
-          `INSERT INTO recibos
-            (cliente_id, descricao, valor_total, valor_pago, status_assinatura, criado_em)
-           VALUES (?, ?, ?, ?, 'PENDENTE', datetime('now'))`,
         ).run(
           input.cliente_id,
           descricao,
           input.valor_total,
           paid,
+          input.nota_fiscal_emitida ? 1 : 0,
+          input.id,
+        );
+        db.prepare("DELETE FROM recibo_pagamentos WHERE recibo_id = ?").run(input.id);
+        receiptId = input.id;
+      } else {
+        const result = db.prepare(
+          `INSERT INTO recibos
+            (cliente_id, descricao, valor_total, valor_pago, nota_fiscal_emitida,
+             status_assinatura, criado_em)
+           VALUES (?, ?, ?, ?, ?, 'PENDENTE', datetime('now'))`,
+        ).run(
+          input.cliente_id,
+          descricao,
+          input.valor_total,
+          paid,
+          input.nota_fiscal_emitida ? 1 : 0,
         );
         receiptId = Number(result.lastInsertRowid);
       }

@@ -110,7 +110,7 @@ export class PdfExportService {
 
     const html = this.document(
       "Relatório por cliente",
-      `Ano do calendário: ${calendarYear}`,
+      `Ano de emissão no calendário: ${calendarYear}`,
       filterSummary,
       `
         <section class="totals">
@@ -133,6 +133,8 @@ export class PdfExportService {
     const monthlyRows = report.meses.map((month) => `
       <tr>
         <td>${monthNames[month.mes - 1] ?? "Mês inválido"}</td>
+        <td class="money">${formatCurrency(month.recebido_com_nota_fiscal)}</td>
+        <td class="money">${formatCurrency(month.recebido_sem_nota_fiscal)}</td>
         <td class="money">${formatCurrency(month.valor_recebido)}</td>
         <td class="count">${month.pagamentos_count}</td>
       </tr>
@@ -141,8 +143,10 @@ export class PdfExportService {
       <tr>
         <td>${escapeHtml(customer.nome)}</td>
         <td>${customer.cpf ? escapeHtml(formatCpf(customer.cpf)) : "Não informado"}</td>
-        <td class="money">${formatCurrency(customer.valor_recebido)}</td>
-        <td class="money">${formatCurrency(customer.valor_contratado)}</td>
+        <td class="money">${formatCurrency(customer.recebido_com_nota_fiscal)}</td>
+        <td class="money">${formatCurrency(customer.recebido_sem_nota_fiscal)}</td>
+        <td class="money">${formatCurrency(customer.contratado_com_nota_fiscal)}</td>
+        <td class="money">${formatCurrency(customer.contratado_sem_nota_fiscal)}</td>
         <td class="count">${customer.recibos_count}</td>
         <td class="count">${customer.pagamentos_count}</td>
       </tr>
@@ -150,41 +154,64 @@ export class PdfExportService {
     const html = this.document(
       "Demonstrativo anual para conferência do IRPF",
       `Ano-calendário ${report.ano_calendario}`,
-      `${report.resumo.clientes_count} clientes · ${report.resumo.recibos_count} recibos`,
+      `${report.resumo.clientes_count} clientes · ${report.resumo.recibos_count} recibos · Contratado e saldo por data de emissão; recebido por data do pagamento; nota fiscal conforme marcação do recibo`,
       `
-        <section class="totals">
-          ${summaryValue("Total contratado no ano", report.resumo.valor_contratado)}
-          ${summaryValue("Total recebido no ano", report.resumo.valor_recebido)}
-          ${summaryValue("Saldo pendente atual dos recibos do ano", report.resumo.saldo_pendente, true)}
+        <section class="totals annual-totals">
+          ${summaryValueBreakdown(
+            "Total contratado no ano",
+            report.resumo.valor_contratado,
+            report.resumo.contratado_com_nota_fiscal,
+            report.resumo.contratado_sem_nota_fiscal,
+          )}
+          ${summaryValueBreakdown(
+            "Total recebido no ano",
+            report.resumo.valor_recebido,
+            report.resumo.recebido_com_nota_fiscal,
+            report.resumo.recebido_sem_nota_fiscal,
+          )}
+          ${summaryValueBreakdown(
+            "Saldo pendente atual",
+            report.resumo.saldo_pendente,
+            report.resumo.pendente_com_nota_fiscal,
+            report.resumo.pendente_sem_nota_fiscal,
+            true,
+          )}
           <div class="summary-value"><span>Clientes / recibos</span><strong>${report.resumo.clientes_count} / ${report.resumo.recibos_count}</strong></div>
         </section>
         <section>
           <h2>Recebimentos por mês</h2>
-          <table>
-            <thead><tr><th>Mês</th><th>Valor recebido</th><th>Pagamentos</th></tr></thead>
+          <table class="wide-table">
+            <thead><tr><th>Mês</th><th>Recebido com NF</th><th>Recebido sem NF</th><th>Total recebido</th><th>Pagamentos</th></tr></thead>
             <tbody>${monthlyRows}</tbody>
           </table>
         </section>
         <section>
           <h2>Detalhamento por cliente / pagador</h2>
-          <table>
-            <thead><tr><th>Cliente</th><th>CPF</th><th>Recebido</th><th>Contratado</th><th>Recibos</th><th>Pagamentos</th></tr></thead>
-            <tbody>${customerRows || `<tr><td colspan="6" class="muted">Nenhum lançamento para este ano.</td></tr>`}</tbody>
+          <table class="wide-table">
+            <thead><tr><th>Cliente</th><th>CPF</th><th>Recebido c/ NF</th><th>Recebido s/ NF</th><th>Contratado c/ NF</th><th>Contratado s/ NF</th><th>Recibos</th><th>Pagamentos</th></tr></thead>
+            <tbody>${customerRows || `<tr><td colspan="8" class="muted">Nenhum lançamento para este ano.</td></tr>`}</tbody>
           </table>
         </section>
       `,
+      "landscape",
     );
     return this.render(html, `demonstrativo_irpf_${report.ano_calendario}_${timestamp()}`);
   }
 
-  private document(title: string, period: string, filters: string, content: string): string {
+  private document(
+    title: string,
+    period: string,
+    filters: string,
+    content: string,
+    orientation: "portrait" | "landscape" = "portrait",
+  ): string {
     return `<!doctype html>
       <html lang="pt-BR">
       <head>
         <meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
         <style>
-          @page { size: A4; margin: 14mm; }
+          @page { size: A4 ${orientation}; margin: 14mm; }
           * { box-sizing: border-box; }
           body { margin: 0; color: #13221B; font-family: "Segoe UI", sans-serif; font-size: 9pt; }
           h1, h2, p { margin: 0; }
@@ -195,11 +222,14 @@ export class PdfExportService {
           .period { margin-bottom: 4px; color: #4B6156; font-size: 10pt; font-weight: 600; }
           .filter-summary { color: #4B6156; font-size: 8pt; line-height: 1.4; }
           .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin: 14px 0; }
+          .annual-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
           .summary-value { display: grid; gap: 6px; padding: 9px; background: #F6F9F7; border: 1px solid #DCE5DF; border-radius: 4px; }
           .summary-value span { color: #4B6156; font-size: 8pt; }
           .summary-value strong, .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
           .summary-value strong { font-size: 11pt; }
           .summary-value.pending { background: #FEF3C7; border-color: #E7CA7E; }
+          .summary-breakdown { display: grid; gap: 3px; margin-top: 2px; color: #4B6156; font-size: 7pt; }
+          .summary-breakdown strong { color: #13221B; font-variant-numeric: tabular-nums; }
           section { margin-top: 15px; }
           .client { padding: 13px 0 11px; border-top: 1px solid #DCE5DF; break-inside: avoid; }
           .client-heading { display: grid; grid-template-columns: minmax(100px, .7fr) minmax(0, 2fr); gap: 12px; align-items: start; }
@@ -224,6 +254,8 @@ export class PdfExportService {
           table { width: 100%; margin-top: 7px; border-collapse: collapse; }
           th { padding: 5px; color: #4B6156; background: #F6F9F7; font-size: 7pt; font-weight: 650; text-align: left; }
           td { padding: 5px; border-bottom: 1px solid #E8EEE9; font-size: 8pt; }
+          .wide-table { table-layout: fixed; }
+          .wide-table th, .wide-table td { padding: 4px 3px; overflow-wrap: anywhere; font-size: 7pt; }
           .money { text-align: right; }
           th.money { text-align: right; }
           .count { text-align: center; font-variant-numeric: tabular-nums; }
@@ -279,6 +311,23 @@ export class PdfExportService {
 function summaryValue(label: string, cents: number, pending = false): string {
   return `<div class="summary-value${pending ? " pending" : ""}">
     <span>${escapeHtml(label)}</span><strong>${formatCurrency(cents)}</strong>
+  </div>`;
+}
+
+function summaryValueBreakdown(
+  label: string,
+  total: number,
+  withInvoice: number,
+  withoutInvoice: number,
+  pending = false,
+): string {
+  return `<div class="summary-value${pending ? " pending" : ""}">
+    <span>${escapeHtml(label)}</span>
+    <strong>${formatCurrency(total)}</strong>
+    <div class="summary-breakdown">
+      <span>Com nota fiscal <strong>${formatCurrency(withInvoice)}</strong></span>
+      <span>Sem nota fiscal <strong>${formatCurrency(withoutInvoice)}</strong></span>
+    </div>
   </div>`;
 }
 

@@ -9,6 +9,7 @@ interface ReceiptRow {
   criado_em: string;
   valor_total: number;
   valor_pago: number;
+  nota_fiscal_emitida: number;
   pagamento_id: number | null;
   data_pagamento: string | null;
   pagamento_valor: number | null;
@@ -17,6 +18,7 @@ interface ReceiptRow {
 interface AnnualPayment {
   data_pagamento: string;
   valor: number;
+  nota_fiscal_emitida: boolean;
 }
 
 interface GroupedReceipt {
@@ -27,6 +29,7 @@ interface GroupedReceipt {
   criado_em: string;
   valor_total: number;
   valor_pago: number;
+  nota_fiscal_emitida: boolean;
   tem_extrato: boolean;
   pagamentos: AnnualPayment[];
 }
@@ -36,8 +39,14 @@ interface CustomerTotals {
   nome: string;
   cpf: string;
   valor_recebido: number;
+  recebido_com_nota_fiscal: number;
+  recebido_sem_nota_fiscal: number;
   valor_contratado: number;
+  contratado_com_nota_fiscal: number;
+  contratado_sem_nota_fiscal: number;
   saldo_pendente: number;
+  pendente_com_nota_fiscal: number;
+  pendente_sem_nota_fiscal: number;
   pagamentos_count: number;
   recibos: Set<number>;
 }
@@ -58,6 +67,7 @@ export class AnnualTaxRepository {
       .prepare(
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, c.cpf AS cliente_cpf,
                 r.criado_em, r.valor_total,
+                r.nota_fiscal_emitida,
                 COALESCE(payment_totals.valor_pago, r.valor_pago) AS valor_pago,
                 p.id AS pagamento_id, p.data_pagamento, p.valor AS pagamento_valor
          FROM recibos r
@@ -86,6 +96,7 @@ export class AnnualTaxRepository {
           criado_em: row.criado_em,
           valor_total: row.valor_total,
           valor_pago: row.valor_pago,
+          nota_fiscal_emitida: row.nota_fiscal_emitida === 1,
           tem_extrato: row.pagamento_id !== null,
           pagamentos: [],
         };
@@ -99,6 +110,7 @@ export class AnnualTaxRepository {
         receipt.pagamentos.push({
           data_pagamento: row.data_pagamento,
           valor: row.pagamento_valor,
+          nota_fiscal_emitida: receipt.nota_fiscal_emitida,
         });
       }
     }
@@ -106,19 +118,29 @@ export class AnnualTaxRepository {
     const months = Array.from({ length: monthCount }, (_, index) => ({
       mes: index + 1,
       valor_recebido: 0,
+      recebido_com_nota_fiscal: 0,
+      recebido_sem_nota_fiscal: 0,
       pagamentos_count: 0,
     }));
     const customers = new Map<number, CustomerTotals>();
     const includedReceiptIds = new Set<number>();
     let valueContracted = 0;
+    let contractedWithInvoice = 0;
+    let contractedWithoutInvoice = 0;
     let balancePending = 0;
+    let pendingWithInvoice = 0;
+    let pendingWithoutInvoice = 0;
 
     for (const receipt of receipts.values()) {
       const issuedThisYear = isInYear(receipt.criado_em, year);
       const yearlyPayments = receipt.tem_extrato
         ? receipt.pagamentos.filter((payment) => isInYear(payment.data_pagamento, year))
         : issuedThisYear && receipt.valor_pago > 0
-          ? [{ data_pagamento: receipt.criado_em.slice(0, 10), valor: receipt.valor_pago }]
+          ? [{
+              data_pagamento: receipt.criado_em.slice(0, 10),
+              valor: receipt.valor_pago,
+              nota_fiscal_emitida: receipt.nota_fiscal_emitida,
+            }]
           : [];
       if (!issuedThisYear && yearlyPayments.length === 0) continue;
 
@@ -127,8 +149,14 @@ export class AnnualTaxRepository {
         nome: receipt.cliente_nome,
         cpf: receipt.cliente_cpf,
         valor_recebido: 0,
+        recebido_com_nota_fiscal: 0,
+        recebido_sem_nota_fiscal: 0,
         valor_contratado: 0,
+        contratado_com_nota_fiscal: 0,
+        contratado_sem_nota_fiscal: 0,
         saldo_pendente: 0,
+        pendente_com_nota_fiscal: 0,
+        pendente_sem_nota_fiscal: 0,
         pagamentos_count: 0,
         recibos: new Set<number>(),
       };
@@ -138,9 +166,35 @@ export class AnnualTaxRepository {
       if (issuedThisYear) {
         valueContracted = addCents(valueContracted, receipt.valor_total);
         customer.valor_contratado = addCents(customer.valor_contratado, receipt.valor_total);
+        if (receipt.nota_fiscal_emitida) {
+          contractedWithInvoice = addCents(contractedWithInvoice, receipt.valor_total);
+          customer.contratado_com_nota_fiscal = addCents(
+            customer.contratado_com_nota_fiscal,
+            receipt.valor_total,
+          );
+        } else {
+          contractedWithoutInvoice = addCents(contractedWithoutInvoice, receipt.valor_total);
+          customer.contratado_sem_nota_fiscal = addCents(
+            customer.contratado_sem_nota_fiscal,
+            receipt.valor_total,
+          );
+        }
         const remaining = Math.max(0, receipt.valor_total - receipt.valor_pago);
         balancePending = addCents(balancePending, remaining);
         customer.saldo_pendente = addCents(customer.saldo_pendente, remaining);
+        if (receipt.nota_fiscal_emitida) {
+          pendingWithInvoice = addCents(pendingWithInvoice, remaining);
+          customer.pendente_com_nota_fiscal = addCents(
+            customer.pendente_com_nota_fiscal,
+            remaining,
+          );
+        } else {
+          pendingWithoutInvoice = addCents(pendingWithoutInvoice, remaining);
+          customer.pendente_sem_nota_fiscal = addCents(
+            customer.pendente_sem_nota_fiscal,
+            remaining,
+          );
+        }
       }
 
       for (const payment of yearlyPayments) {
@@ -152,8 +206,22 @@ export class AnnualTaxRepository {
           months[monthIndex].valor_recebido,
           payment.valor,
         );
+        const monthField = payment.nota_fiscal_emitida
+          ? "recebido_com_nota_fiscal"
+          : "recebido_sem_nota_fiscal";
+        months[monthIndex][monthField] = addCents(
+          months[monthIndex][monthField],
+          payment.valor,
+        );
         months[monthIndex].pagamentos_count += 1;
         customer.valor_recebido = addCents(customer.valor_recebido, payment.valor);
+        const customerReceiptField = payment.nota_fiscal_emitida
+          ? "recebido_com_nota_fiscal"
+          : "recebido_sem_nota_fiscal";
+        customer[customerReceiptField] = addCents(
+          customer[customerReceiptField],
+          payment.valor,
+        );
         customer.pagamentos_count += 1;
       }
       customers.set(receipt.cliente_id, customer);
@@ -165,7 +233,14 @@ export class AnnualTaxRepository {
         nome: customer.nome,
         cpf: customer.cpf,
         valor_recebido: customer.valor_recebido,
+        recebido_com_nota_fiscal: customer.recebido_com_nota_fiscal,
+        recebido_sem_nota_fiscal: customer.recebido_sem_nota_fiscal,
         valor_contratado: customer.valor_contratado,
+        contratado_com_nota_fiscal: customer.contratado_com_nota_fiscal,
+        contratado_sem_nota_fiscal: customer.contratado_sem_nota_fiscal,
+        saldo_pendente: customer.saldo_pendente,
+        pendente_com_nota_fiscal: customer.pendente_com_nota_fiscal,
+        pendente_sem_nota_fiscal: customer.pendente_sem_nota_fiscal,
         recibos_count: customer.recibos.size,
         pagamentos_count: customer.pagamentos_count,
       }))
@@ -182,8 +257,20 @@ export class AnnualTaxRepository {
         .sort((first, second) => second - first),
       resumo: {
         valor_contratado: valueContracted,
+        contratado_com_nota_fiscal: contractedWithInvoice,
+        contratado_sem_nota_fiscal: contractedWithoutInvoice,
         valor_recebido: months.reduce((sum, month) => addCents(sum, month.valor_recebido), 0),
+        recebido_com_nota_fiscal: months.reduce(
+          (sum, month) => addCents(sum, month.recebido_com_nota_fiscal),
+          0,
+        ),
+        recebido_sem_nota_fiscal: months.reduce(
+          (sum, month) => addCents(sum, month.recebido_sem_nota_fiscal),
+          0,
+        ),
         saldo_pendente: balancePending,
+        pendente_com_nota_fiscal: pendingWithInvoice,
+        pendente_sem_nota_fiscal: pendingWithoutInvoice,
         clientes_count: customerRows.length,
         recibos_count: includedReceiptIds.size,
       },

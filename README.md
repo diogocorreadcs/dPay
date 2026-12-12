@@ -25,8 +25,10 @@ O **dPay** é um aplicativo desktop offline para Windows, desenvolvido com Elect
 - Operação financeira e armazenamento **100% local e offline**; conexão com a internet só é necessária para buscar atualizações.
 - Perfil da empresa com logo e assinatura, além de cadastro e edição de clientes com CPF opcional.
 - Emissão e edição de recibos com extrato de pagamentos e exportação para PDF.
+- Marcação da nota fiscal no recibo, com exibição na lista, visualização e PDF.
 - Assistente para descrição de parcelas de transporte escolar por aluno, mês e ano, com texto editável.
 - Relatórios por cliente com filtros por período, forma de pagamento e situação; impressão ou salvamento em PDF.
+- Demonstrativo IRPF anual separando contratado, recebido e saldo por recibos com e sem nota fiscal; anos de emissão e pagamento disponíveis conforme os registros locais.
 - Exportação e restauração de backup `.zip`, incluindo banco de dados, mídia e PDFs.
 - Atualizações automáticas por GitHub Releases, com aviso no aplicativo e instalação após confirmação.
 
