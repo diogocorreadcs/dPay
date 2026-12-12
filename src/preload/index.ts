@@ -13,6 +13,8 @@ const api: DpayApi = {
   getCustomerReport: (filters) => ipcRenderer.invoke("customers:report", filters),
   listReceipts: () => ipcRenderer.invoke("receipts:list"),
   getReceipt: (id) => ipcRenderer.invoke("receipts:get", id),
+  setReceiptSignatureStatus: (id, party, signed) =>
+    ipcRenderer.invoke("receipts:set-signature", id, party, signed),
   saveReceipt: (input) => ipcRenderer.invoke("receipts:save", input),
   exportReceiptPdf: (id) => ipcRenderer.invoke("receipts:export-pdf", id),
   openReceiptPdf: (id) => ipcRenderer.invoke("receipts:open-pdf", id),

@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type {
   Customer,
   CustomerReport,
   CustomerReportFilters,
+  CustomerReportReceipt,
+  MonthlyReceiptStatus,
   ReportPaymentMethodFilter,
   ReportStatusFilter,
 } from "../../shared/types";
@@ -32,6 +34,7 @@ export default function CustomerReportPage({
   }));
   const [customerSearch, setCustomerSearch] = useState("");
   const [report, setReport] = useState<CustomerReport | null>(null);
+  const [calendarYear, setCalendarYear] = useState(() => new Date().getFullYear());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -98,6 +101,29 @@ export default function CustomerReportPage({
       customer.nome.toLocaleLowerCase("pt-BR").includes(term) ||
       (digits.length > 0 && (customer.cpf ?? "").includes(digits));
   });
+  const reportGroups = useMemo(() => {
+    const groups = new Map<number, {
+      cliente_id: number;
+      cliente_nome: string;
+      cliente_cpf: string;
+      recibos: CustomerReportReceipt[];
+    }>();
+    for (const receipt of report?.recibos ?? []) {
+      const group = groups.get(receipt.cliente_id) ?? {
+        cliente_id: receipt.cliente_id,
+        cliente_nome: receipt.cliente_nome,
+        cliente_cpf: receipt.cliente_cpf,
+        recibos: [],
+      };
+      group.recibos.push(receipt);
+      groups.set(receipt.cliente_id, group);
+    }
+    return [...groups.values()];
+  }, [report]);
+  const calendarYears = [...new Set([
+    new Date().getFullYear(),
+    ...(report?.calendario_anos ?? []),
+  ])].sort((first, second) => second - first);
 
   function toggleCustomer(customerId: number, checked: boolean) {
     const next = new Set(filters.cliente_ids);
@@ -131,15 +157,15 @@ export default function CustomerReportPage({
       </div>
 
       <form className="report-filters" onSubmit={(event) => void applyFilters(event)}>
-        <div className="report-customer-picker">
-          <div className="report-picker-heading">
-            <label htmlFor="report-customer-search">Clientes</label>
-            <span className="report-picker-count">
+        <details className="report-customer-picker">
+          <summary className="report-picker-summary">
+            <span>Clientes</span>
+            <strong className="report-picker-count">
               {filters.cliente_ids.length === 0
                 ? "Todos os clientes"
                 : `${filters.cliente_ids.length} selecionados`}
-            </span>
-          </div>
+            </strong>
+          </summary>
           <div className="report-picker-controls">
             <input
               id="report-customer-search"
@@ -180,65 +206,65 @@ export default function CustomerReportPage({
               </label>
             ))}
           </div>
-          <p className="report-filter-hint">
-            Sem seleção, o relatório inclui todos os clientes.
-          </p>
+        </details>
+        <div className="report-filter-controls">
+          <div className="report-date-range">
+            <label className="field">
+              <span>Pagamento desde</span>
+              <input
+                type="date"
+                value={filters.data_inicio}
+                onChange={(event) => update("data_inicio", event.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>Pagamento até</span>
+              <input
+                type="date"
+                value={filters.data_fim}
+                onChange={(event) => update("data_fim", event.target.value)}
+              />
+            </label>
+          </div>
+          <label className="field">
+            <span>Forma de pagamento</span>
+            <select
+              value={filters.forma_pagamento}
+              onChange={(event) => changeMethod(event.target.value)}
+            >
+              <option>Todas</option>
+              {paymentMethods.map((method) => <option key={method}>{method}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span>Situação</span>
+            <select
+              value={filters.situacao}
+              onChange={(event) => changeStatus(event.target.value)}
+            >
+              <option value="todos">Todas</option>
+              <option value="quitado">Quitados</option>
+              <option value="pendente">Com saldo pendente</option>
+            </select>
+          </label>
+          <label className="field report-limit-field">
+            <span>Limite X clientes</span>
+            <input
+              type="number"
+              min={1}
+              max={500}
+              step={1}
+              value={filters.limite_clientes ?? ""}
+              onChange={(event) => update(
+                "limite_clientes",
+                event.target.value ? Number(event.target.value) : null,
+              )}
+            />
+          </label>
+          <button className="button primary report-apply-button" type="submit" disabled={loading}>
+            {loading ? "Consultando…" : "Aplicar"}
+          </button>
         </div>
-        <label className="field">
-          <span>Pagamento a partir de</span>
-          <input
-            type="date"
-            value={filters.data_inicio}
-            onChange={(event) => update("data_inicio", event.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>Pagamento até</span>
-          <input
-            type="date"
-            value={filters.data_fim}
-            onChange={(event) => update("data_fim", event.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>Forma de pagamento</span>
-          <select
-            value={filters.forma_pagamento}
-            onChange={(event) => changeMethod(event.target.value)}
-          >
-            <option>Todas</option>
-            {paymentMethods.map((method) => <option key={method}>{method}</option>)}
-          </select>
-        </label>
-        <label className="field">
-          <span>Situação do recibo</span>
-          <select
-            value={filters.situacao}
-            onChange={(event) => changeStatus(event.target.value)}
-          >
-            <option value="todos">Todas</option>
-            <option value="quitado">Quitados</option>
-            <option value="pendente">Com saldo pendente</option>
-          </select>
-        </label>
-        <label className="field report-limit-field">
-          <span>Limitar a X clientes</span>
-          <input
-            type="number"
-            min={1}
-            max={500}
-            step={1}
-            value={filters.limite_clientes ?? ""}
-            onChange={(event) => update(
-              "limite_clientes",
-              event.target.value ? Number(event.target.value) : null,
-            )}
-          />
-          <small>Prioriza maior valor pago após os filtros.</small>
-        </label>
-        <button className="button primary report-apply-button" type="submit" disabled={loading}>
-          {loading ? "Consultando…" : "Aplicar filtros"}
-        </button>
       </form>
 
       {error && <p className="form-message error-message" role="alert">{error}</p>}
@@ -270,6 +296,24 @@ export default function CustomerReportPage({
           <p className="report-result-count">
             {report.clientes_incluidos} {report.clientes_incluidos === 1 ? "cliente incluído" : "clientes incluídos"}
           </p>
+          {reportGroups.length > 0 && (
+            <div className="calendar-toolbar">
+              <label className="calendar-year-field">
+                <span>Ano de emissão</span>
+                <select
+                  value={calendarYear}
+                  onChange={(event) => setCalendarYear(Number(event.target.value))}
+                >
+                  {calendarYears.map((year) => <option key={year} value={year}>{year}</option>)}
+                </select>
+              </label>
+              <div className="calendar-legend" aria-label="Legenda do calendário">
+                <span><i className="paid" />Quitado</span>
+                <span><i className="pending" />Pendente</span>
+                <span><i className="empty" />Sem recibo</span>
+              </div>
+            </div>
+          )}
 
           {loading ? (
             <p className="empty-state">Atualizando relatório…</p>
@@ -279,39 +323,58 @@ export default function CustomerReportPage({
               <p>Altere o período, a forma de pagamento ou a situação.</p>
             </div>
           ) : (
-            <div className="report-receipt-list">
-              {report.recibos.map((receipt) => (
-                <article className="report-receipt" key={receipt.id}>
-                  <header className="report-receipt-heading">
-                    <div>
-                      <h3>{receipt.cliente_nome}</h3>
-                      {receipt.cliente_cpf && (
-                        <span className="tabular">CPF {formatCpf(receipt.cliente_cpf)}</span>
-                      )}
-                      <p>{receipt.descricao}</p>
-                    </div>
-                    <span className={receipt.valor_falta === 0 ? "report-status paid" : "report-status pending"}>
-                      {receipt.valor_falta === 0 ? "Quitado" : "Saldo pendente"}
-                    </span>
-                  </header>
-                  <div className="report-contract-totals">
-                    <span>Contratado <strong className="tabular">{formatCurrency(receipt.valor_total)}</strong></span>
-                    <span>Pago <strong className="tabular">{formatCurrency(receipt.valor_pago)}</strong></span>
-                    <span>Falta <strong className="tabular">{formatCurrency(receipt.valor_falta)}</strong></span>
-                  </div>
-                  <div className="report-payment-list">
-                    {receipt.pagamentos.length ? receipt.pagamentos.map((payment, index) => (
-                      <div className="report-payment-row" key={`${receipt.id}-${payment.data_pagamento}-${index}`}>
-                        <time className="tabular">{formatDate(payment.data_pagamento)}</time>
-                        <span>{payment.sem_extrato ? "Valor informado sem extrato" : payment.forma_pagamento}</span>
-                        <strong className="tabular">{formatCurrency(payment.valor)}</strong>
+            <div className="report-client-list">
+              {reportGroups.map((group) => {
+                const calendar = report.calendarios.find((item) =>
+                  item.cliente_id === group.cliente_id && item.ano === calendarYear,
+                );
+                const months = calendar?.meses ?? Array<MonthlyReceiptStatus>(12).fill("sem_recibo");
+                return (
+                  <section className="report-client-group" key={group.cliente_id}>
+                    <header className="report-client-group-heading">
+                      <div>
+                        <h3>{group.cliente_nome}</h3>
+                        {group.cliente_cpf && (
+                          <span className="tabular">CPF {formatCpf(group.cliente_cpf)}</span>
+                        )}
                       </div>
-                    )) : (
-                      <p className="report-no-payments">Sem pagamentos registrados no período.</p>
-                    )}
-                  </div>
-                </article>
-              ))}
+                      <AnnualCalendar
+                        clientName={group.cliente_nome}
+                        year={calendarYear}
+                        months={months}
+                      />
+                    </header>
+                    <div className="report-receipt-list">
+                      {group.recibos.map((receipt) => (
+                        <article className="report-receipt" key={receipt.id}>
+                          <header className="report-receipt-heading">
+                            <h4>{receipt.descricao}</h4>
+                            <span className={receipt.valor_falta === 0 ? "report-status paid" : "report-status pending"}>
+                              {receipt.valor_falta === 0 ? "Quitado" : "Saldo pendente"}
+                            </span>
+                          </header>
+                          <div className="report-contract-totals">
+                            <span>Contratado <strong className="tabular">{formatCurrency(receipt.valor_total)}</strong></span>
+                            <span>Pago <strong className="tabular">{formatCurrency(receipt.valor_pago)}</strong></span>
+                            <span>Falta <strong className="tabular">{formatCurrency(receipt.valor_falta)}</strong></span>
+                          </div>
+                          <div className="report-payment-list">
+                            {receipt.pagamentos.length ? receipt.pagamentos.map((payment, index) => (
+                              <div className="report-payment-row" key={`${receipt.id}-${payment.data_pagamento}-${index}`}>
+                                <time className="tabular">{formatDate(payment.data_pagamento)}</time>
+                                <span>{payment.sem_extrato ? "Valor informado sem extrato" : payment.forma_pagamento}</span>
+                                <strong className="tabular">{formatCurrency(payment.valor)}</strong>
+                              </div>
+                            )) : (
+                              <p className="report-no-payments">Sem pagamentos registrados no período.</p>
+                            )}
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           )}
         </div>
@@ -334,6 +397,48 @@ function ReportTotal({
       <span>{label}</span>
       <strong className="tabular">{formatCurrency(value)}</strong>
     </div>
+  );
+}
+
+function AnnualCalendar({
+  clientName,
+  year,
+  months,
+}: {
+  clientName: string;
+  year: number;
+  months: MonthlyReceiptStatus[];
+}) {
+  const monthNames = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+  const statusLabels: Record<MonthlyReceiptStatus, string> = {
+    quitado: "Quitado",
+    pendente: "Pendente",
+    sem_recibo: "Sem recibo",
+  };
+  const statusClasses: Record<MonthlyReceiptStatus, string> = {
+    quitado: "paid",
+    pendente: "pending",
+    sem_recibo: "empty",
+  };
+
+  return (
+    <ol className="annual-calendar" aria-label={`Calendário de recibos de ${clientName} em ${year}`}>
+      {monthNames.map((month, index) => {
+        const status = months[index] ?? "sem_recibo";
+        const fullMonth = new Intl.DateTimeFormat("pt-BR", { month: "long" })
+          .format(new Date(year, index, 1));
+        return (
+          <li
+            className={`calendar-month ${statusClasses[status]}`}
+            aria-label={`${fullMonth}: ${statusLabels[status]}`}
+            key={month}
+          >
+            <strong>{month}</strong>
+            <span>{statusLabels[status]}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

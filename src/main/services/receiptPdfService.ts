@@ -73,8 +73,12 @@ export class ReceiptPdfService {
     company: CompanyProfile,
   ): Promise<string> {
     const logo = this.media.read(company.logo_path) ?? this.defaultCompanyLogo;
-    const companySignature = this.media.read(company.assinatura_empresa_path);
-    const customerSignature = this.media.read(receipt.assinatura_cliente_path);
+    const companySignature = receipt.empresa_assinou
+      ? this.media.read(company.assinatura_empresa_path)
+      : null;
+    const customerSignature = receipt.status_assinatura === "ASSINADO"
+      ? this.media.read(receipt.assinatura_cliente_path)
+      : null;
     const paymentRows = receipt.pagamentos.length
       ? receipt.pagamentos.map((payment, index) => `
           <tr>
@@ -130,6 +134,7 @@ export class ReceiptPdfService {
           .signature-line { height: 1px; margin-bottom: 7px; background: #83948A; }
           .signature strong { font-size: 9pt; font-weight: 600; }
           .signature span { margin-top: 3px; color: #4B6156; font-size: 8pt; }
+          .signature small { margin-top: 3px; color: #4B6156; font-size: 7pt; }
           @media print { section, .financial, .signatures { break-inside: avoid; } }
         </style>
       </head>
@@ -178,13 +183,15 @@ export class ReceiptPdfService {
               ${companySignature ? `<img class="signature-image" src="${escapeHtml(companySignature)}" alt="Assinatura da empresa">` : ""}
               <div class="signature-line"></div>
               <strong>${escapeHtml(company.nome_fantasia || company.razao_social || "Empresa")}</strong>
-              <span>Empresa</span>
+              <span>Assinatura ${receipt.empresa_assinou ? "assinada" : "pendente"}</span>
+              ${receipt.empresa_assinada_em ? `<small>Registrada em ${escapeHtml(formatDate(receipt.empresa_assinada_em))}</small>` : ""}
             </div>
             <div class="signature">
               ${customerSignature ? `<img class="signature-image" src="${escapeHtml(customerSignature)}" alt="Assinatura do cliente">` : ""}
               <div class="signature-line"></div>
               <strong>${escapeHtml(receipt.cliente_nome)}</strong>
-              <span>Cliente</span>
+              <span>Assinatura ${receipt.status_assinatura === "ASSINADO" ? "assinada" : "pendente"}</span>
+              ${receipt.assinado_em ? `<small>Registrada em ${escapeHtml(formatDate(receipt.assinado_em))}</small>` : ""}
             </div>
           </section>
         </main>

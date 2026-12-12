@@ -9,18 +9,23 @@ import { paymentMethods } from "../../shared/types";
 
 const validPaymentMethods = new Set<string>(paymentMethods);
 
+type ReceiptSummaryRow = Omit<ReceiptSummary, "empresa_assinou"> & {
+  empresa_assinou: number;
+};
+
 export class ReceiptRepository {
   constructor(private readonly getDb: () => Database.Database) {}
 
   list(): ReceiptSummary[] {
-    return this.getDb()
+    const rows = this.getDb()
       .prepare(
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, r.descricao,
                 r.valor_total,
                 COALESCE(payment_totals.valor_pago, r.valor_pago) AS valor_pago,
                 CASE WHEN COALESCE(payment_totals.valor_pago, r.valor_pago) >= r.valor_total
                      THEN 'QUITADO' ELSE 'PENDENTE' END AS status_pagamento,
-                r.status_assinatura, r.assinatura_cliente_path, r.assinado_em,
+                r.status_assinatura, r.empresa_assinou, r.empresa_assinada_em,
+                r.assinatura_cliente_path, r.assinado_em,
                 r.criado_em, r.pdf_path,
                 COALESCE(payment_totals.pagamentos_count, 0) AS pagamentos_count
          FROM recibos r
@@ -32,12 +37,13 @@ export class ReceiptRepository {
          ) payment_totals ON payment_totals.recibo_id = r.id
          ORDER BY r.criado_em DESC, r.id DESC`,
       )
-      .all() as ReceiptSummary[];
+      .all() as ReceiptSummaryRow[];
+    return rows.map((row) => ({ ...row, empresa_assinou: row.empresa_assinou === 1 }));
   }
 
   get(id: number): ReceiptDetails {
     const db = this.getDb();
-    const receipt = db
+    const row = db
       .prepare(
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, c.cpf AS cliente_cpf,
                 r.descricao, r.valor_total,
@@ -50,15 +56,17 @@ export class ReceiptRepository {
                        r.valor_pago
                      ) >= r.valor_total
                      THEN 'QUITADO' ELSE 'PENDENTE' END AS status_pagamento,
-                r.status_assinatura, r.assinatura_cliente_path, r.assinado_em,
+                r.status_assinatura, r.empresa_assinou, r.empresa_assinada_em,
+                r.assinatura_cliente_path, r.assinado_em,
                 r.criado_em, r.pdf_path,
                 c.telefone AS cliente_telefone, c.endereco AS cliente_endereco
          FROM recibos r
          JOIN clientes c ON c.id = r.cliente_id
          WHERE r.id = ?`,
       )
-      .get(id) as ReceiptDetails | undefined;
-    if (!receipt) throw new Error("Este recibo não foi encontrado.");
+      .get(id) as (Omit<ReceiptDetails, "empresa_assinou"> & { empresa_assinou: number }) | undefined;
+    if (!row) throw new Error("Este recibo não foi encontrado.");
+    const receipt: ReceiptDetails = { ...row, empresa_assinou: row.empresa_assinou === 1, pagamentos: [] };
     receipt.pagamentos = db
       .prepare(
         `SELECT id, recibo_id, data_pagamento, valor, forma_pagamento
@@ -68,6 +76,39 @@ export class ReceiptRepository {
       )
       .all(id) as ReceiptDetails["pagamentos"];
     return receipt;
+  }
+
+  setSignatureStatus(id: number, party: "empresa" | "cliente", signed: boolean): ReceiptDetails {
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error("Recibo inválido.");
+    if ((party !== "empresa" && party !== "cliente") || typeof signed !== "boolean") {
+      throw new Error("O estado da assinatura é inválido.");
+    }
+
+    const db = this.getDb();
+    const value = signed ? 1 : 0;
+    const result = party === "empresa"
+      ? db.prepare(
+          `UPDATE recibos
+           SET empresa_assinou = ?,
+               empresa_assinada_em = CASE
+                 WHEN ? = 1 THEN COALESCE(empresa_assinada_em, datetime('now', 'localtime'))
+                 ELSE NULL
+               END,
+               pdf_path = NULL
+           WHERE id = ?`,
+        ).run(value, value, id)
+      : db.prepare(
+          `UPDATE recibos
+           SET status_assinatura = CASE WHEN ? = 1 THEN 'ASSINADO' ELSE 'PENDENTE' END,
+               assinado_em = CASE
+                 WHEN ? = 1 THEN COALESCE(assinado_em, datetime('now', 'localtime'))
+                 ELSE NULL
+               END,
+               pdf_path = NULL
+           WHERE id = ?`,
+        ).run(value, value, id);
+    if (result.changes === 0) throw new Error("Este recibo não foi encontrado.");
+    return this.get(id);
   }
 
   save(input: ReceiptInput): number {
@@ -107,13 +148,13 @@ export class ReceiptRepository {
           throw new Error("O recibo selecionado é inválido.");
         }
         const existing = db
-          .prepare("SELECT status_assinatura FROM recibos WHERE id = ?")
+          .prepare("SELECT status_assinatura, empresa_assinou FROM recibos WHERE id = ?")
           .get(input.id) as
-          | { status_assinatura: "PENDENTE" | "ASSINADO" }
+          | { status_assinatura: "PENDENTE" | "ASSINADO"; empresa_assinou: number }
           | undefined;
         if (!existing) throw new Error("Este recibo não foi encontrado.");
-        if (existing.status_assinatura === "ASSINADO") {
-          throw new Error("Recibos assinados não podem ser alterados.");
+        if (existing.status_assinatura === "ASSINADO" || existing.empresa_assinou === 1) {
+          throw new Error("Desmarque as assinaturas antes de alterar este recibo.");
         }
         db.prepare(
           `UPDATE recibos

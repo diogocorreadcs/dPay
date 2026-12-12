@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import type {
   CustomerReport,
+  CustomerReportCalendar,
   CustomerReportFilters,
   CustomerReportPayment,
   CustomerReportReceipt,
@@ -163,10 +164,50 @@ export class CustomerReportRepository {
       );
     }
 
+    const annualStatus = new Map<number, Map<number, Map<number, "quitado" | "pendente">>>();
+    for (const receipt of grouped.values()) {
+      if (!includedClientIds.has(receipt.cliente_id)) continue;
+      const year = Number(receipt.criado_em.slice(0, 4));
+      const month = Number(receipt.criado_em.slice(5, 7));
+      if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+        continue;
+      }
+      let customerYears = annualStatus.get(receipt.cliente_id);
+      if (!customerYears) {
+        customerYears = new Map();
+        annualStatus.set(receipt.cliente_id, customerYears);
+      }
+      let months = customerYears.get(year);
+      if (!months) {
+        months = new Map();
+        customerYears.set(year, months);
+      }
+      const currentStatus = months.get(month);
+      months.set(
+        month,
+        currentStatus === "pendente" || receipt.valor_falta > 0 ? "pendente" : "quitado",
+      );
+    }
+
+    const calendarYears = [...new Set(
+      [...annualStatus.values()].flatMap((customerYears) => [...customerYears.keys()]),
+    )].sort((first, second) => second - first);
+    const calendars: CustomerReportCalendar[] = includedClients.flatMap(([customerId]) =>
+      calendarYears.map((year) => ({
+        cliente_id: customerId,
+        ano: year,
+        meses: Array.from({ length: 12 }, (_, index) =>
+          annualStatus.get(customerId)?.get(year)?.get(index + 1) ?? "sem_recibo",
+        ),
+      })),
+    );
+
     return {
       filtros: normalized,
       recibos: receipts,
       clientes_incluidos: includedClients.length,
+      calendario_anos: calendarYears,
+      calendarios: calendars,
       valor_total_contratado: receipts.reduce((sum, receipt) => sum + receipt.valor_total, 0),
       valor_pago_no_periodo: receipts.reduce(
         (sum, receipt) => sum + receipt.pagamentos.reduce((paid, payment) => paid + payment.valor, 0),

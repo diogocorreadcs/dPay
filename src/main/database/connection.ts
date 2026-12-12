@@ -40,6 +40,8 @@ const schema = `
     valor_pago INTEGER NOT NULL DEFAULT 0 CHECK (valor_pago >= 0),
     status_assinatura TEXT NOT NULL DEFAULT 'PENDENTE'
       CHECK (status_assinatura IN ('PENDENTE', 'ASSINADO')),
+    empresa_assinou INTEGER NOT NULL DEFAULT 0 CHECK (empresa_assinou IN (0, 1)),
+    empresa_assinada_em TEXT,
     assinatura_cliente_path TEXT,
     assinado_em TEXT,
     criado_em TEXT NOT NULL,
@@ -87,8 +89,32 @@ export function openDatabase(filePath: string): Database.Database {
   if (receiptColumns.some((column) => column.name === "token_assinatura")) {
     removeOnlineSignatureToken(db);
   }
+  ensureReceiptSignatureColumns(db);
   reconcileReceiptPayments(db);
   return db;
+}
+
+function ensureReceiptSignatureColumns(db: Database.Database): void {
+  const columns = db.pragma("table_info(recibos)") as Array<{ name: string }>;
+  const names = new Set(columns.map((column) => column.name));
+  if (names.has("empresa_assinou") && names.has("empresa_assinada_em")) return;
+
+  db.transaction(() => {
+    if (!names.has("empresa_assinou")) {
+      db.exec(
+        "ALTER TABLE recibos ADD COLUMN empresa_assinou INTEGER NOT NULL DEFAULT 0 CHECK (empresa_assinou IN (0, 1))",
+      );
+    }
+    if (!names.has("empresa_assinada_em")) {
+      db.exec("ALTER TABLE recibos ADD COLUMN empresa_assinada_em TEXT");
+    }
+    db.prepare(
+      `UPDATE recibos
+       SET status_assinatura = 'ASSINADO'
+       WHERE status_assinatura = 'PENDENTE'
+         AND assinatura_cliente_path IS NOT NULL`,
+    ).run();
+  })();
 }
 
 function reconcileReceiptPayments(db: Database.Database): void {

@@ -80,6 +80,22 @@ export default function ReceiptViewPage({
     }
   }
 
+  async function setSignatureStatus(party: "empresa" | "cliente", signed: boolean) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const updated = await window.dpay.setReceiptSignatureStatus(receiptId, party, signed);
+      setReceipt(updated);
+      const partyName = party === "empresa" ? "da empresa" : "do cliente";
+      setMessage(`Assinatura ${partyName} ${signed ? "registrada" : "desmarcada"}.`);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!receipt || !company) {
     return (
       <section>
@@ -102,7 +118,7 @@ export default function ReceiptViewPage({
         </div>
         <div className="receipt-view-actions">
           <button className="button secondary" onClick={onBack}>Voltar</button>
-          {receipt.status_assinatura !== "ASSINADO" && (
+          {receipt.status_assinatura !== "ASSINADO" && !receipt.empresa_assinou && (
             <button className="button secondary" onClick={() => onEdit(receipt.id)}>Editar recibo</button>
           )}
           {receipt.pdf_path && (
@@ -119,6 +135,26 @@ export default function ReceiptViewPage({
 
       {error && <p className="form-message error-message" role="alert">{error}</p>}
       {message && <p className="form-message success-message" role="status">{message}</p>}
+
+      <section className="receipt-signature-controls" aria-label="Registrar assinaturas">
+        <h2>Assinaturas deste recibo</h2>
+        <div className="receipt-signature-options">
+          <SignatureToggle
+            label="Empresa assinou"
+            checked={receipt.empresa_assinou}
+            date={receipt.empresa_assinada_em}
+            disabled={busy}
+            onChange={(checked) => void setSignatureStatus("empresa", checked)}
+          />
+          <SignatureToggle
+            label="Cliente assinou"
+            checked={receipt.status_assinatura === "ASSINADO"}
+            date={receipt.assinado_em}
+            disabled={busy}
+            onChange={(checked) => void setSignatureStatus("cliente", checked)}
+          />
+        </div>
+      </section>
 
       <article className="receipt-paper">
         <header className="receipt-paper-header">
@@ -177,14 +213,16 @@ export default function ReceiptViewPage({
 
         <section className="receipt-paper-signatures" aria-label="Assinaturas">
           <SignatureBlock
-            image={companySignature}
+            image={receipt.empresa_assinou ? companySignature : null}
             name={company.nome_fantasia || company.razao_social || "Empresa"}
-            label="Empresa"
+            status={receipt.empresa_assinou ? "Assinada" : "Pendente"}
+            date={receipt.empresa_assinada_em}
           />
           <SignatureBlock
-            image={customerSignature}
+            image={receipt.status_assinatura === "ASSINADO" ? customerSignature : null}
             name={receipt.cliente_nome}
-            label="Cliente"
+            status={receipt.status_assinatura === "ASSINADO" ? "Assinada" : "Pendente"}
+            date={receipt.assinado_em}
           />
         </section>
       </article>
@@ -209,13 +247,53 @@ function FinancialValue({
   );
 }
 
-function SignatureBlock({ image, name, label }: { image: string | null; name: string; label: string }) {
+function SignatureToggle({
+  label,
+  checked,
+  date,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  date: string | null;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="receipt-signature-toggle">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span className="receipt-signature-toggle-copy">
+        <strong>{label}</strong>
+        <small>{checked ? `Assinatura registrada${date ? ` em ${formatDate(date)}` : ""}` : "Pendente"}</small>
+      </span>
+    </label>
+  );
+}
+
+function SignatureBlock({
+  image,
+  name,
+  status,
+  date,
+}: {
+  image: string | null;
+  name: string;
+  status: string;
+  date: string | null;
+}) {
   return (
     <div className="receipt-signature-block">
       {image && <img src={image} alt={`Assinatura: ${name}`} />}
       <div className="receipt-signature-rule" />
       <strong>{name}</strong>
-      <span>{label}</span>
+      <span>Assinatura {status.toLocaleLowerCase("pt-BR")}</span>
+      {date && <small>Registrada em {formatDate(date)}</small>}
     </div>
   );
 }

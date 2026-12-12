@@ -70,6 +70,8 @@ export interface ReceiptSummary {
   valor_pago: number;
   status_pagamento: "QUITADO" | "PENDENTE";
   status_assinatura: "PENDENTE" | "ASSINADO";
+  empresa_assinou: boolean;
+  empresa_assinada_em: string | null;
   assinatura_cliente_path: string | null;
   assinado_em: string | null;
   criado_em: string;
@@ -92,6 +94,8 @@ export interface ReceiptInput {
   valor_pago: number;
   pagamentos: ReceiptPaymentInput[];
 }
+
+export type ReceiptSignatureParty = "empresa" | "cliente";
 
 export type ReportStatusFilter = "todos" | "quitado" | "pendente";
 export type ReportPaymentMethodFilter = PaymentMethod | "Todas";
@@ -129,9 +133,19 @@ export interface CustomerReport {
   filtros: CustomerReportFilters;
   recibos: CustomerReportReceipt[];
   clientes_incluidos: number;
+  calendario_anos: number[];
+  calendarios: CustomerReportCalendar[];
   valor_total_contratado: number;
   valor_pago_no_periodo: number;
   valor_em_aberto: number;
+}
+
+export type MonthlyReceiptStatus = "quitado" | "pendente" | "sem_recibo";
+
+export interface CustomerReportCalendar {
+  cliente_id: number;
+  ano: number;
+  meses: MonthlyReceiptStatus[];
 }
 
 export type UpdateState =
@@ -154,6 +168,11 @@ export interface DpayApi {
   getCustomerReport(filters: CustomerReportFilters): Promise<CustomerReport>;
   listReceipts(): Promise<ReceiptSummary[]>;
   getReceipt(id: number): Promise<ReceiptDetails>;
+  setReceiptSignatureStatus(
+    id: number,
+    party: ReceiptSignatureParty,
+    signed: boolean,
+  ): Promise<ReceiptDetails>;
   saveReceipt(input: ReceiptInput): Promise<number>;
   exportReceiptPdf(id: number): Promise<string>;
   openReceiptPdf(id: number): Promise<void>;

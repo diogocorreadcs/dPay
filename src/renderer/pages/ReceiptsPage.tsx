@@ -85,14 +85,17 @@ export default function ReceiptsPage({
                 <span className={`receipt-status ${receipt.status_pagamento === "QUITADO" ? "paid" : "pending"}`}>
                   {receipt.status_pagamento === "QUITADO" ? "Quitado" : "Saldo pendente"}
                 </span>
+                <span className={`receipt-signature-status ${receipt.empresa_assinou ? "signed" : ""}`}>
+                  Empresa: {receipt.empresa_assinou ? "assinou" : "pendente"}
+                </span>
                 <span className={`receipt-signature-status ${receipt.status_assinatura === "ASSINADO" ? "signed" : ""}`}>
-                  {receipt.status_assinatura === "ASSINADO" ? "Assinado" : "Assinatura pendente"}
+                  Cliente: {receipt.status_assinatura === "ASSINADO" ? "assinou" : "pendente"}
                 </span>
               </div>
               <div className="receipt-row-actions">
                 <button
                   className="button secondary compact"
-                  disabled={receipt.status_assinatura === "ASSINADO"}
+                  disabled={receipt.status_assinatura === "ASSINADO" || receipt.empresa_assinou}
                   onClick={() => onEdit(receipt.id)}
                 >
                   Editar

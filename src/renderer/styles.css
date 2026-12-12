@@ -367,6 +367,14 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .receipt-no-payments { margin: 0; padding: 12px 0; color: var(--muted); font-size: 12px; }
 .receipt-description-text { min-height: 65px; margin: 0; padding: 13px; border: 1px solid var(--border); border-radius: 5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .receipt-paper-signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: end; margin-top: 29px; }
+.receipt-signature-controls { margin: 0 0 18px; padding: 14px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.receipt-signature-controls h2 { margin: 0 0 10px; font-size: 13px; }
+.receipt-signature-options { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.receipt-signature-toggle { display: flex; align-items: center; gap: 10px; min-height: 42px; cursor: pointer; }
+.receipt-signature-toggle input { width: 17px; height: 17px; accent-color: var(--primary); }
+.receipt-signature-toggle-copy { display: grid; gap: 3px; }
+.receipt-signature-toggle-copy strong { font-size: 12px; font-weight: 600; }
+.receipt-signature-toggle-copy small, .receipt-signature-block small { color: var(--muted); font-size: 10px; }
 .receipt-signature-block { min-height: 100px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; text-align: center; }
 .receipt-signature-block img { max-width: 100%; width: 100%; height: 62px; margin-bottom: 5px; object-fit: contain; }
 .receipt-signature-rule { width: 100%; height: 1px; margin-bottom: 7px; background: #83948A; }
@@ -375,19 +383,18 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 
 .report-filters {
   display: grid;
-  grid-template-columns: minmax(180px, 1.4fr) repeat(2, minmax(145px, 1fr)) minmax(175px, 1fr) minmax(170px, 1fr) auto;
-  align-items: end;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin-bottom: 26px;
-  padding: 18px 0 20px;
+  padding: 12px 0 16px;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
-.report-customer-picker { grid-column: 1 / -1; display: grid; gap: 9px; }
-.report-picker-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.report-picker-heading label { color: #31483C; font-size: 12px; font-weight: 600; }
-.report-picker-count, .report-filter-hint { color: var(--muted); font-size: 11px; }
-.report-picker-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.report-customer-picker { padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.report-picker-summary { display: flex; align-items: center; gap: 10px; min-height: 38px; cursor: pointer; font-size: 12px; font-weight: 650; }
+.report-picker-summary::marker { color: var(--primary); }
+.report-picker-count { color: var(--muted); font-size: 11px; font-weight: 500; }
+.report-picker-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding-top: 10px; }
 .report-picker-controls .text-button { min-height: 40px; }
 .report-picker-controls input {
   min-width: 220px;
@@ -399,6 +406,10 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
   border: 1px solid var(--border);
   border-radius: 6px;
 }
+.report-filter-controls { display: grid; grid-template-columns: minmax(240px, 1.4fr) minmax(145px, 1fr) minmax(145px, 1fr) minmax(125px, .75fr) auto; align-items: end; gap: 12px; }
+.report-date-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.report-date-range .field > span { font-size: 11px; }
+.report-date-range input { padding: 0 8px; }
 .report-customer-options {
   display: flex;
   flex-wrap: wrap;
@@ -412,10 +423,30 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .report-customer-option { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; color: var(--text); font-size: 12px; }
 .report-customer-option input { width: 15px; height: 15px; accent-color: var(--primary); }
 .report-customer-empty { padding: 7px 0; color: var(--muted); font-size: 12px; }
-.report-filter-hint { margin: -3px 0 0; }
-.report-limit-field small { color: var(--muted); font-size: 10px; }
 .report-apply-button { min-width: 130px; }
 .report-result-count { margin: 0 0 8px; color: var(--muted); font-size: 11px; }
+.calendar-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin: 13px 0 15px; }
+.calendar-year-field { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.calendar-year-field select { min-height: 36px; padding: 0 9px; color: var(--text); background: #fff; border: 1px solid var(--border); border-radius: 5px; font: inherit; }
+.calendar-legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 10px; }
+.calendar-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.calendar-legend i { width: 11px; height: 11px; border: 1px solid var(--border); border-radius: 3px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.calendar-legend i.paid { background: #E3F2EB; border-color: #A9CDB8; }
+.calendar-legend i.pending { background: #FEF3C7; border-color: #E7CA7E; }
+.calendar-legend i.empty { background: #FEE2E2; border-color: #E6A7A7; }
+.report-client-list { display: grid; gap: 23px; }
+.report-client-group { padding-top: 16px; border-top: 1px solid var(--border); }
+.report-client-group-heading { display: grid; grid-template-columns: minmax(150px, .7fr) minmax(0, 2fr); gap: 17px; align-items: start; }
+.report-client-group-heading h3 { margin: 2px 0 5px; font-size: 15px; }
+.report-client-group-heading > div > span { color: var(--muted); font-size: 11px; }
+.annual-calendar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin: 0; padding: 0; list-style: none; }
+.calendar-month { min-height: 43px; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 5px 7px; border: 1px solid; border-radius: 4px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.calendar-month strong { font-size: 10px; line-height: 1; }
+.calendar-month span { font-size: 9px; line-height: 1.1; }
+.calendar-month.paid { color: #0F4C33; background: #E3F2EB; border-color: #A9CDB8; }
+.calendar-month.pending { color: #8A5600; background: #FEF3C7; border-color: #E7CA7E; }
+.calendar-month.empty { color: #9B2828; background: #FEE2E2; border-color: #E6A7A7; }
+.report-client-group .report-receipt-list { margin-top: 7px; }
 .report-print-title { display: none; }
 .report-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin: 0 0 12px; }
 .report-total { display: grid; gap: 5px; padding: 13px 0; border-bottom: 2px solid var(--border); }
@@ -424,7 +455,7 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .report-total.missing { border-color: #D8A75B; }
 .report-receipt { padding: 19px 0 17px; border-bottom: 1px solid var(--border); }
 .report-receipt-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; }
-.report-receipt-heading h3 { margin: 0 0 4px; font-size: 15px; }
+.report-receipt-heading h4 { margin: 0; font-size: 13px; font-weight: 600; }
 .report-receipt-heading span:not(.report-status) { color: var(--muted); font-size: 11px; }
 .report-receipt-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
 .report-status { flex: 0 0 auto; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 650; }
@@ -471,8 +502,10 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
   .topbar { padding: 0 25px; }
   .page-content { padding-right: 25px; padding-left: 25px; }
   .customer-row { align-items: flex-start; flex-direction: column; gap: 13px; }
-  .report-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .report-filter-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .report-date-range { grid-column: span 2; }
   .report-apply-button { justify-self: start; }
+  .report-client-group-heading { grid-template-columns: minmax(0, 1fr); }
   .receipt-view-heading { flex-direction: column; }
   .receipt-view-actions { justify-content: flex-start; }
 }
@@ -500,9 +533,13 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
   .receipt-payment-list li { grid-template-columns: 20px 1fr auto; gap: 7px; }
   .receipt-payment-list li > :last-child { grid-column: 2 / 4; }
   .receipt-paper-signatures { grid-template-columns: 1fr 1fr; }
-  .report-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-filter-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-date-range { grid-column: 1 / -1; }
   .report-picker-controls { align-items: stretch; }
   .report-picker-controls input { flex-basis: 100%; }
+  .receipt-signature-options { grid-template-columns: 1fr; gap: 5px; }
+  .calendar-toolbar { align-items: flex-start; flex-direction: column; }
+  .annual-calendar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .report-heading { gap: 15px; }
   .report-totals { gap: 9px; }
   .report-total strong { font-size: 15px; }
@@ -535,6 +572,7 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
     background: #fff;
     border: 0;
   }
+  .receipt-signature-controls { display: none; }
   .page-content > section, .customer-form, .form-panel, .receipt-form {
     animation: none !important;
     opacity: 1;
@@ -546,8 +584,9 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
   .report-total { padding: 8px 0; }
   .report-total strong { font-size: 14pt; }
   .report-receipt { break-inside: avoid; }
-  .report-receipt-heading, .report-contract-totals, .report-payment-row {
+  .report-client-group, .report-client-group-heading, .report-receipt-heading, .report-contract-totals, .report-payment-row {
     break-inside: avoid;
   }
+  .calendar-year-field select { appearance: none; padding: 0; border: 0; background: transparent; color: #13221B; }
   .update-toast { display: none !important; }
 }

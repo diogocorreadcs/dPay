@@ -15,6 +15,7 @@ import type {
   CustomerReportFilters,
   MediaKind,
   ReceiptInput,
+  ReceiptSignatureParty,
 } from "../shared/types";
 
 app.setName("dPay");
@@ -74,6 +75,13 @@ function registerHandlers(): void {
     validateReceiptId(id);
     return receiptRepository.get(id);
   });
+  ipcMain.handle(
+    "receipts:set-signature",
+    (_event, id: number, party: ReceiptSignatureParty, signed: boolean) => {
+      validateReceiptId(id);
+      return receiptRepository.setSignatureStatus(id, party, signed);
+    },
+  );
   ipcMain.handle("receipts:save", (_event, input: ReceiptInput) =>
     receiptRepository.save(input),
   );
