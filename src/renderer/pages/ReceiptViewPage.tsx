@@ -3,6 +3,7 @@ import type { CompanyProfile, ReceiptDetails } from "../../shared/types";
 import { formatCurrency } from "../../shared/money";
 import { formatCpf } from "../../shared/validation";
 import dpayLogo from "../../../assets/dpay-logo.png";
+import { showActionToast } from "../actionToast";
 
 export default function ReceiptViewPage({
   receiptId,
@@ -19,7 +20,6 @@ export default function ReceiptViewPage({
   const [companySignature, setCompanySignature] = useState<string | null>(null);
   const [customerSignature, setCustomerSignature] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   async function load() {
@@ -50,10 +50,9 @@ export default function ReceiptViewPage({
   async function exportPdf() {
     setBusy(true);
     setError("");
-    setMessage("");
     try {
       const filePath = await window.dpay.exportReceiptPdf(receiptId);
-      setMessage(`PDF salvo em ${filePath}`);
+      showActionToast("Recibo exportado em PDF.", filePath);
       await load();
     } catch (cause) {
       setError(errorMessage(cause));
@@ -83,12 +82,11 @@ export default function ReceiptViewPage({
   async function setSignatureStatus(party: "empresa" | "cliente", signed: boolean) {
     setBusy(true);
     setError("");
-    setMessage("");
     try {
       const updated = await window.dpay.setReceiptSignatureStatus(receiptId, party, signed);
       setReceipt(updated);
       const partyName = party === "empresa" ? "da empresa" : "do cliente";
-      setMessage(`Assinatura ${partyName} ${signed ? "registrada" : "desmarcada"}.`);
+      showActionToast(`Assinatura ${partyName} ${signed ? "registrada" : "desmarcada"}.`);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -134,7 +132,6 @@ export default function ReceiptViewPage({
       </div>
 
       {error && <p className="form-message error-message" role="alert">{error}</p>}
-      {message && <p className="form-message success-message" role="status">{message}</p>}
 
       <section className="receipt-signature-controls" aria-label="Registrar assinaturas">
         <h2>Assinaturas deste recibo</h2>

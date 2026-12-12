@@ -11,6 +11,13 @@ const api: DpayApi = {
   saveCustomer: (input) => ipcRenderer.invoke("customers:save", input),
   deleteCustomer: (id) => ipcRenderer.invoke("customers:delete", id),
   getCustomerReport: (filters) => ipcRenderer.invoke("customers:report", filters),
+  exportCustomerReportPdf: (filters, calendarYear) =>
+    ipcRenderer.invoke("customers:report:export-pdf", filters, calendarYear),
+  getAnnualTaxReport: (year) => ipcRenderer.invoke("income-tax:report", year),
+  exportAnnualTaxPdf: (year) => ipcRenderer.invoke("income-tax:export-pdf", year),
+  copyText: (text) => ipcRenderer.invoke("clipboard:write-text", text),
+  openGeneratedPdf: (filePath) => ipcRenderer.invoke("pdf:open-generated", filePath),
+  showGeneratedPdf: (filePath) => ipcRenderer.invoke("pdf:show-generated", filePath),
   listReceipts: () => ipcRenderer.invoke("receipts:list"),
   getReceipt: (id) => ipcRenderer.invoke("receipts:get", id),
   setReceiptSignatureStatus: (id, party, signed) =>
@@ -24,6 +31,7 @@ const api: DpayApi = {
   checkForUpdates: () => ipcRenderer.invoke("updates:check"),
   downloadUpdate: () => ipcRenderer.invoke("updates:download"),
   installUpdate: () => ipcRenderer.invoke("updates:install"),
+  getAppVersion: () => ipcRenderer.invoke("app:version"),
   onUpdateState: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, state: Parameters<typeof listener>[0]) =>
       listener(state);

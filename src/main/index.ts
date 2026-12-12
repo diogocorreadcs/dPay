@@ -1,13 +1,16 @@
 import path from "node:path";
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, clipboard, ipcMain, shell } from "electron";
 import { createAppPaths, openDatabase } from "./database/connection";
 import { CompanyRepository } from "./repositories/companyRepository";
 import { CustomerRepository } from "./repositories/customerRepository";
 import { CustomerReportRepository } from "./repositories/customerReportRepository";
+import { AnnualTaxRepository } from "./repositories/annualTaxRepository";
 import { ReceiptRepository } from "./repositories/receiptRepository";
 import { BackupService } from "./services/backupService";
 import { MediaService } from "./services/mediaService";
 import { ReceiptPdfService } from "./services/receiptPdfService";
+import { PdfExportService } from "./services/pdfExportService";
+import { resolveGeneratedPdfPath } from "./services/safePdfPath";
 import { UpdateService } from "./services/updateService";
 import type {
   CompanyInput,
@@ -26,9 +29,11 @@ let database = openDatabase(paths.database);
 const companyRepository = new CompanyRepository(() => database);
 const customerRepository = new CustomerRepository(() => database);
 const customerReportRepository = new CustomerReportRepository(() => database);
+const annualTaxRepository = new AnnualTaxRepository(() => database);
 const receiptRepository = new ReceiptRepository(() => database);
 const mediaService = new MediaService(paths);
 const receiptPdfService = new ReceiptPdfService(paths, mediaService);
+const pdfExportService = new PdfExportService(paths);
 const updateService = new UpdateService(() => mainWindow, app.isPackaged);
 const backupService = new BackupService(
   paths,
@@ -70,6 +75,34 @@ function registerHandlers(): void {
   ipcMain.handle("customers:report", (_event, filters: CustomerReportFilters) =>
     customerReportRepository.get(filters),
   );
+  ipcMain.handle(
+    "customers:report:export-pdf",
+    async (_event, filters: CustomerReportFilters, calendarYear: number) => {
+      validateCalendarYear(calendarYear);
+      return pdfExportService.saveCustomerReport(
+        customerReportRepository.get(filters),
+        calendarYear,
+      );
+    },
+  );
+  ipcMain.handle("income-tax:report", (_event, year: number) =>
+    annualTaxRepository.get(year),
+  );
+  ipcMain.handle("income-tax:export-pdf", (_event, year: number) =>
+    pdfExportService.saveAnnualTaxReport(annualTaxRepository.get(year)),
+  );
+  ipcMain.handle("clipboard:write-text", (_event, text: string) => {
+    if (typeof text !== "string" || text.length > 1_000_000) {
+      throw new Error("O texto para copiar é inválido ou excede o limite.");
+    }
+    clipboard.writeText(text);
+  });
+  ipcMain.handle("pdf:open-generated", (_event, filePath: string) =>
+    openGeneratedPdf(filePath),
+  );
+  ipcMain.handle("pdf:show-generated", (_event, filePath: string) => {
+    shell.showItemInFolder(resolveGeneratedPdfPath(filePath, paths));
+  });
   ipcMain.handle("receipts:list", () => receiptRepository.list());
   ipcMain.handle("receipts:get", (_event, id: number) => {
     validateReceiptId(id);
@@ -96,13 +129,15 @@ function registerHandlers(): void {
     validateReceiptId(id);
     const receipt = receiptRepository.get(id);
     if (!receipt.pdf_path) throw new Error("Este recibo ainda não tem PDF exportado.");
-    return receiptPdfService.open(receipt.pdf_path);
+    return openGeneratedPdf(path.join(paths.pdfs, receipt.pdf_path));
   });
   ipcMain.handle("receipts:open-folder", (_event, id: number) => {
     validateReceiptId(id);
     const receipt = receiptRepository.get(id);
     if (!receipt.pdf_path) throw new Error("Este recibo ainda não tem PDF exportado.");
-    receiptPdfService.openFolder(receipt.pdf_path);
+    shell.showItemInFolder(
+      resolveGeneratedPdfPath(path.join(paths.pdfs, receipt.pdf_path), paths),
+    );
   });
   ipcMain.handle("backup:export", async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender);
@@ -117,6 +152,22 @@ function registerHandlers(): void {
   ipcMain.handle("updates:check", () => updateService.check());
   ipcMain.handle("updates:download", () => updateService.download());
   ipcMain.handle("updates:install", () => updateService.install());
+  ipcMain.handle("app:version", () => app.getVersion());
+}
+
+function validateCalendarYear(year: number): void {
+  if (!Number.isSafeInteger(year) || year < 1900 || year > 9999) {
+    throw new Error("Selecione um ano-calendário válido.");
+  }
+}
+
+async function openGeneratedPdf(filePath: string): Promise<void> {
+  const error = await shell.openPath(resolveGeneratedPdfPath(filePath, paths));
+  if (error) {
+    throw new Error(
+      "O Windows não conseguiu abrir o PDF. Verifique se há um aplicativo associado a arquivos PDF.",
+    );
+  }
 }
 
 function validateReceiptId(id: number): void {

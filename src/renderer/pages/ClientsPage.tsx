@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { Customer, CustomerInput } from "../../shared/types";
 import { formatCpf, maskCpf, maskPhone } from "../../shared/validation";
+import { showActionToast } from "../actionToast";
 
 const emptyCustomer: CustomerInput = { nome: "", cpf: "", telefone: "", endereco: "" };
 
@@ -50,9 +51,11 @@ export default function ClientsPage({
     setSaving(true);
     setError("");
     try {
+      const updating = form.id !== undefined;
       await window.dpay.saveCustomer(form);
       setForm(null);
       await loadCustomers();
+      showActionToast(updating ? "Cliente atualizado." : "Cliente cadastrado.");
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -69,6 +72,7 @@ export default function ClientsPage({
     try {
       await window.dpay.deleteCustomer(customer.id);
       await loadCustomers();
+      showActionToast("Cliente excluído.");
     } catch (cause) {
       setError(errorMessage(cause));
     }

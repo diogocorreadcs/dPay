@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent, PointerEvent } from "react";
 import type { CompanyInput, CompanyProfile, MediaKind } from "../../shared/types";
 import { maskCnpj, maskPhone } from "../../shared/validation";
+import { showActionToast } from "../actionToast";
 
 const emptyCompany: CompanyInput = {
   nome_fantasia: "",
@@ -18,7 +19,6 @@ export default function CompanyPage() {
   const [signaturePreview, setSignaturePreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
@@ -112,7 +112,6 @@ export default function CompanyPage() {
     event.preventDefault();
     setSaving(true);
     setError("");
-    setNotice("");
     try {
       let updatedCompany = company;
       if (hasSignatureDrawing.current && canvasRef.current) {
@@ -123,7 +122,7 @@ export default function CompanyPage() {
         setSignaturePreview(dataUrl);
       }
       await window.dpay.saveCompany(updatedCompany);
-      setNotice("Perfil da empresa salvo.");
+      showActionToast("Perfil da empresa salvo.");
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -236,44 +235,37 @@ export default function CompanyPage() {
             />
           </div>
         </div>
-        {(error || notice) && (
-          <p className={error ? "form-message error-message" : "form-message success-message"} role="status">
-            {error || notice}
-          </p>
-        )}
+        {error && <p className="form-message error-message" role="alert">{error}</p>}
         <div className="form-actions">
           <button className="button primary" type="submit" disabled={saving}>
             {saving ? "Salvando…" : "Salvar perfil"}
           </button>
         </div>
       </form>
-      <BackupActions onError={setError} onNotice={setNotice} />
+      <BackupActions onError={setError} />
     </section>
   );
 }
 
 function BackupActions({
   onError,
-  onNotice,
 }: {
   onError: (message: string) => void;
-  onNotice: (message: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
 
   async function run(action: "export" | "restore") {
     setBusy(true);
     onError("");
-    onNotice("");
     try {
       if (action === "export") {
         const destination = await window.dpay.exportBackup();
-        if (destination) onNotice("Backup exportado com sucesso.");
+        if (destination) showActionToast("Backup exportado com sucesso.");
       } else if (window.confirm("Restaurar este backup substituirá os dados atuais. Antes da substituição, será criado um backup de segurança. Deseja continuar?")) {
         const restored = await window.dpay.restoreBackup();
         if (restored) {
-          onNotice("Backup restaurado com sucesso.");
-          window.setTimeout(() => window.location.reload(), 500);
+          showActionToast("Backup restaurado. Atualizando os dados do aplicativo…");
+          window.setTimeout(() => window.location.reload(), 1400);
         }
       }
     } catch (cause) {

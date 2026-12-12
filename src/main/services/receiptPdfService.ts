@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { app, BrowserWindow, shell } from "electron";
+import { app, BrowserWindow } from "electron";
 import type { AppPaths } from "../database/connection";
 import type { CompanyProfile, ReceiptDetails } from "../../shared/types";
 import { formatCurrency } from "../../shared/money";
@@ -56,16 +56,6 @@ export class ReceiptPdfService {
       if (pdfWindow && !pdfWindow.isDestroyed()) pdfWindow.destroy();
       if (fs.existsSync(renderPath)) fs.rmSync(renderPath);
     }
-  }
-
-  async open(fileName: string): Promise<void> {
-    const filePath = this.resolveStoredFile(fileName);
-    const error = await shell.openPath(filePath);
-    if (error) throw new Error(`Não foi possível abrir o PDF: ${error}`);
-  }
-
-  openFolder(fileName: string): void {
-    shell.showItemInFolder(this.resolveStoredFile(fileName));
   }
 
   private async renderHtml(
@@ -199,14 +189,6 @@ export class ReceiptPdfService {
       </html>`;
   }
 
-  private resolveStoredFile(fileName: string): string {
-    if (!fileName || path.basename(fileName) !== fileName) {
-      throw new Error("O caminho do PDF salvo é inválido.");
-    }
-    const filePath = path.resolve(this.paths.pdfs, fileName);
-    if (!fs.existsSync(filePath)) throw new Error("O arquivo PDF não foi encontrado.");
-    return filePath;
-  }
 }
 
 function createFileName(customerName: string): string {

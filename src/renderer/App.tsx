@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Customer } from "../shared/types";
 import type { UpdateState } from "../shared/types";
 import dpayLogo from "../../assets/dpay-logo.png";
@@ -8,9 +8,19 @@ import ReceiptEditorPage from "./pages/ReceiptEditorPage";
 import ReceiptViewPage from "./pages/ReceiptViewPage";
 import ReceiptsPage from "./pages/ReceiptsPage";
 import CustomerReportPage from "./pages/CustomerReportPage";
+import IncomeTaxPage from "./pages/IncomeTaxPage";
+import {
+  subscribeToActionToasts,
+  type ActionToastDetail,
+} from "./actionToast";
 
-type Section = "clients" | "receipts" | "reports" | "company";
+type Section = "clients" | "receipts" | "reports" | "income-tax" | "company";
 type ReceiptPage = "list" | "edit" | "view";
+type ManualUpdateFeedback = {
+  kind: "checking" | "success" | "notice" | "error";
+  message: string;
+} | null;
+type ActionToastState = ActionToastDetail & { id: number };
 
 export default function App() {
   const [section, setSection] = useState<Section>("clients");
@@ -21,14 +31,88 @@ export default function App() {
   const [customerCount, setCustomerCount] = useState(0);
   const [receiptCount, setReceiptCount] = useState(0);
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
+  const [appVersion, setAppVersion] = useState("…");
+  const [manualChecking, setManualChecking] = useState(false);
+  const [manualUpdateFeedback, setManualUpdateFeedback] = useState<ManualUpdateFeedback>(null);
+  const [actionToast, setActionToast] = useState<ActionToastState | null>(null);
+  const [pdfActionBusy, setPdfActionBusy] = useState(false);
+  const manualCheckingRef = useRef(false);
+  const toastSequence = useRef(0);
+  const toastTimer = useRef<number | null>(null);
 
   useEffect(() => {
     void window.dpay.listCustomers("").then((customers) => setCustomerCount(customers.length));
     void window.dpay.listReceipts().then((receipts) => setReceiptCount(receipts.length));
-    return window.dpay.onUpdateState((state) => {
+    void window.dpay.getAppVersion()
+      .then(setAppVersion)
+      .catch((cause: unknown) => setManualUpdateFeedback({
+        kind: "error",
+        message: cause instanceof Error ? cause.message : "Não foi possível consultar a versão do aplicativo.",
+      }));
+    const unsubscribeUpdates = window.dpay.onUpdateState((state) => {
       setUpdateState(state.status === "checking" || state.status === "disabled" ? null : state);
+      if (manualCheckingRef.current && state.status !== "checking") {
+        manualCheckingRef.current = false;
+        setManualChecking(false);
+        setManualUpdateFeedback(feedbackForUpdateState(state));
+      }
     });
+    const unsubscribeToasts = subscribeToActionToasts((detail) => {
+      setActionToast({ ...detail, id: ++toastSequence.current });
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+      toastTimer.current = window.setTimeout(
+        () => setActionToast(null),
+        detail.pdfPath ? 12000 : 4800,
+      );
+    });
+    return () => {
+      unsubscribeUpdates();
+      unsubscribeToasts();
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    };
   }, []);
+
+  async function runPdfAction(action: "open" | "show") {
+    if (!actionToast?.pdfPath || pdfActionBusy) return;
+    setPdfActionBusy(true);
+    try {
+      if (action === "open") await window.dpay.openGeneratedPdf(actionToast.pdfPath);
+      else await window.dpay.showGeneratedPdf(actionToast.pdfPath);
+    } catch (cause) {
+      setActionToast({
+        message: cause instanceof Error ? cause.message : "Não foi possível acessar o PDF.",
+        tone: "error",
+        id: ++toastSequence.current,
+      });
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+      toastTimer.current = window.setTimeout(() => setActionToast(null), 6500);
+    } finally {
+      setPdfActionBusy(false);
+    }
+  }
+
+  async function checkForUpdates() {
+    manualCheckingRef.current = true;
+    setManualChecking(true);
+    setManualUpdateFeedback({ kind: "checking", message: "Verificando atualizações…" });
+    try {
+      const state = await window.dpay.checkForUpdates();
+      if (state.status !== "checking") {
+        manualCheckingRef.current = false;
+        setManualChecking(false);
+        setManualUpdateFeedback(feedbackForUpdateState(state));
+      }
+    } catch (cause) {
+      manualCheckingRef.current = false;
+      setManualChecking(false);
+      setManualUpdateFeedback({
+        kind: "error",
+        message: cause instanceof Error
+          ? cause.message
+          : "Não foi possível verificar atualizações. Confira a conexão e tente novamente.",
+      });
+    }
+  }
 
   function startReceipt(customer: Customer | null = null) {
     setSelectedCustomer(customer);
@@ -99,6 +183,12 @@ export default function App() {
             Relatórios
           </button>
           <button
+            className={section === "income-tax" ? "nav-item active" : "nav-item"}
+            onClick={() => setSection("income-tax")}
+          >
+            Demonstrativo IRPF
+          </button>
+          <button
             className={section === "company" ? "nav-item active" : "nav-item"}
             onClick={() => setSection("company")}
           >
@@ -113,7 +203,18 @@ export default function App() {
       <main className="main-area">
         <header className="topbar">
           <span>Área do proprietário</span>
-          <span className="local-status"><i aria-hidden="true" /> Operação local</span>
+          <div className="topbar-actions">
+            <span className="app-version">v{appVersion}</span>
+            <button
+              className="button secondary compact update-check-button"
+              type="button"
+              disabled={manualChecking}
+              onClick={() => void checkForUpdates()}
+            >
+              {manualChecking ? "Verificando…" : "Buscar atualizações"}
+            </button>
+            <span className="local-status"><i aria-hidden="true" /> Operação local</span>
+          </div>
         </header>
         <div className="page-content">
           {section === "clients" && (
@@ -129,6 +230,7 @@ export default function App() {
               initialCustomerId={reportCustomerId}
             />
           )}
+          {section === "income-tax" && <IncomeTaxPage />}
           {section === "company" && <CompanyPage />}
           {section === "receipts" && receiptPage === "list" && (
             <ReceiptsPage
@@ -161,6 +263,65 @@ export default function App() {
           )}
         </div>
       </main>
+      {actionToast && (
+        <aside
+          className={`action-toast ${actionToast.tone === "error" ? "error" : ""}`}
+          role={actionToast.tone === "error" ? "alert" : "status"}
+          aria-live="polite"
+          key={actionToast.id}
+        >
+          <div className="action-toast-copy">{actionToast.message}</div>
+          <div className="action-toast-actions">
+            {actionToast.pdfPath && (
+              <>
+                <button
+                  className="button primary compact"
+                  type="button"
+                  disabled={pdfActionBusy}
+                  onClick={() => void runPdfAction("open")}
+                >
+                  {pdfActionBusy ? "Abrindo…" : "Abrir PDF"}
+                </button>
+                <button
+                  className="button secondary compact"
+                  type="button"
+                  disabled={pdfActionBusy}
+                  onClick={() => void runPdfAction("show")}
+                >
+                  Abrir pasta
+                </button>
+              </>
+            )}
+            <button
+              className="toast-close"
+              type="button"
+              onClick={() => setActionToast(null)}
+              aria-label="Fechar notificação"
+            >
+              Fechar
+            </button>
+          </div>
+        </aside>
+      )}
+      {manualUpdateFeedback && (
+        <div
+          className={`manual-update-feedback ${manualUpdateFeedback.kind}`}
+          role={manualUpdateFeedback.kind === "error" ? "alert" : "status"}
+          aria-live="polite"
+        >
+          <span>{manualUpdateFeedback.message}</span>
+          {manualUpdateFeedback.kind !== "checking" && (
+            <button
+              className="text-button"
+              type="button"
+              onClick={() => setManualUpdateFeedback(null)}
+              aria-label="Fechar mensagem de atualização"
+            >
+              Fechar
+            </button>
+          )}
+        </div>
+      )}
       {updateState && (
         <UpdateToast
           state={updateState}
@@ -185,6 +346,19 @@ export default function App() {
       )}
     </div>
   );
+}
+
+function feedbackForUpdateState(state: UpdateState): NonNullable<ManualUpdateFeedback> {
+  if (state.status === "available") {
+    return { kind: "success", message: `Atualização ${state.version} disponível para baixar.` };
+  }
+  if (state.status === "disabled") {
+    return state.message.toLocaleLowerCase("pt-BR").includes("atualizado")
+      ? { kind: "success", message: "O dPay já está na versão mais recente." }
+      : { kind: "notice", message: "A busca está disponível nas versões instaladas com um canal de atualização publicado." };
+  }
+  if (state.status === "error") return { kind: "error", message: state.message };
+  return { kind: "notice", message: state.message };
 }
 
 function UpdateToast({

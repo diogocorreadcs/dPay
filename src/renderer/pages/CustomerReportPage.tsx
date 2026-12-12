@@ -12,6 +12,7 @@ import type {
 import { paymentMethods } from "../../shared/types";
 import { formatCurrency } from "../../shared/money";
 import { formatCpf } from "../../shared/validation";
+import { showActionToast } from "../actionToast";
 
 const initialFilters: CustomerReportFilters = {
   cliente_ids: [],
@@ -37,6 +38,7 @@ export default function CustomerReportPage({
   const [calendarYear, setCalendarYear] = useState(() => new Date().getFullYear());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -79,6 +81,20 @@ export default function CustomerReportPage({
       setError(errorMessage(cause));
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function exportPdf() {
+    if (!report || exportingPdf) return;
+    setExportingPdf(true);
+    setError("");
+    try {
+      const filePath = await window.dpay.exportCustomerReportPdf(report.filtros, calendarYear);
+      showActionToast("Relatório exportado em PDF.", filePath);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setExportingPdf(false);
     }
   }
 
@@ -146,14 +162,24 @@ export default function CustomerReportPage({
           <h1>Relatório por cliente</h1>
           <p>Consulte pagamentos, contratos e saldos por período.</p>
         </div>
-        <button
-          className="button secondary report-print-button"
-          type="button"
-          disabled={!report || report.recibos.length === 0}
-          onClick={() => window.print()}
-        >
-          Imprimir / Salvar em PDF
-        </button>
+        <div className="report-heading-actions">
+          <button
+            className="button secondary report-print-button"
+            type="button"
+            disabled={!report || loading || exportingPdf}
+            onClick={() => void exportPdf()}
+          >
+            {exportingPdf ? "Salvando…" : "Salvar relatório em PDF"}
+          </button>
+          <button
+            className="button secondary report-print-button"
+            type="button"
+            disabled={!report || loading || exportingPdf}
+            onClick={() => window.print()}
+          >
+            Imprimir
+          </button>
+        </div>
       </div>
 
       <form className="report-filters" onSubmit={(event) => void applyFilters(event)}>

@@ -148,6 +148,32 @@ export interface CustomerReportCalendar {
   meses: MonthlyReceiptStatus[];
 }
 
+export interface AnnualTaxReport {
+  ano_calendario: number;
+  anos_disponiveis: number[];
+  resumo: {
+    valor_contratado: number;
+    valor_recebido: number;
+    saldo_pendente: number;
+    clientes_count: number;
+    recibos_count: number;
+  };
+  meses: Array<{
+    mes: number;
+    valor_recebido: number;
+    pagamentos_count: number;
+  }>;
+  clientes: Array<{
+    cliente_id: number;
+    nome: string;
+    cpf: string;
+    valor_recebido: number;
+    valor_contratado: number;
+    recibos_count: number;
+    pagamentos_count: number;
+  }>;
+}
+
 export type UpdateState =
   | { status: "disabled"; message: string }
   | { status: "checking"; message: string }
@@ -157,6 +183,7 @@ export type UpdateState =
   | { status: "error"; message: string };
 
 export interface DpayApi {
+  getAppVersion(): Promise<string>;
   getCompany(): Promise<CompanyProfile>;
   saveCompany(input: CompanyInput): Promise<CompanyProfile>;
   importMedia(kind: MediaKind): Promise<string | null>;
@@ -166,6 +193,12 @@ export interface DpayApi {
   saveCustomer(input: CustomerInput): Promise<Customer>;
   deleteCustomer(id: number): Promise<void>;
   getCustomerReport(filters: CustomerReportFilters): Promise<CustomerReport>;
+  exportCustomerReportPdf(filters: CustomerReportFilters, calendarYear: number): Promise<string>;
+  getAnnualTaxReport(year: number): Promise<AnnualTaxReport>;
+  exportAnnualTaxPdf(year: number): Promise<string>;
+  copyText(text: string): Promise<void>;
+  openGeneratedPdf(filePath: string): Promise<void>;
+  showGeneratedPdf(filePath: string): Promise<void>;
   listReceipts(): Promise<ReceiptSummary[]>;
   getReceipt(id: number): Promise<ReceiptDetails>;
   setReceiptSignatureStatus(

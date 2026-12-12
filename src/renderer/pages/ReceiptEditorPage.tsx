@@ -12,6 +12,7 @@ import {
   installmentMonths,
   type TransportArticle,
 } from "../../shared/transportDescription";
+import { showActionToast } from "../actionToast";
 
 interface PaymentDraft {
   key: string;
@@ -189,6 +190,7 @@ export default function ReceiptEditorPage({
     setError("");
     try {
       const savedId = await window.dpay.saveReceipt(input);
+      showActionToast(receiptId ? "Recibo atualizado." : "Recibo salvo.");
       onSaved(savedId);
     } catch (cause) {
       setError(errorMessage(cause));
