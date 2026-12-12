@@ -1,3 +1,5 @@
+import type { TransportArticle } from "./transportDescription";
+
 export interface CompanyProfile {
   id: number;
   nome_fantasia: string;
@@ -69,6 +71,10 @@ export interface ReceiptSummary {
   valor_total: number;
   valor_pago: number;
   nota_fiscal_emitida: boolean;
+  parcela_artigo: TransportArticle;
+  parcela_nome_aluno: string;
+  parcela_mes: number;
+  parcela_ano: number;
   status_pagamento: "QUITADO" | "PENDENTE";
   status_assinatura: "PENDENTE" | "ASSINADO";
   empresa_assinou: boolean;
@@ -94,6 +100,10 @@ export interface ReceiptInput {
   valor_total: number;
   valor_pago: number;
   nota_fiscal_emitida: boolean;
+  parcela_artigo: TransportArticle;
+  parcela_nome_aluno: string;
+  parcela_mes: number;
+  parcela_ano: number;
   pagamentos: ReceiptPaymentInput[];
 }
 
@@ -129,6 +139,10 @@ export interface CustomerReportReceipt {
   valor_pago: number;
   valor_falta: number;
   nota_fiscal_emitida: boolean;
+  parcela_artigo: TransportArticle;
+  parcela_nome_aluno: string;
+  parcela_mes: number;
+  parcela_ano: number;
   pagamentos: CustomerReportPayment[];
 }
 

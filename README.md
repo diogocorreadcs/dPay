@@ -28,7 +28,7 @@ O **dPay** é um aplicativo desktop offline para Windows, desenvolvido com Elect
 - Marcação da nota fiscal no recibo, com exibição na lista, visualização e PDF.
 - Assistente para descrição de parcelas de transporte escolar por aluno, mês e ano, com texto editável.
 - Relatórios por cliente com filtros por período, forma de pagamento e situação; impressão ou salvamento em PDF.
-- Demonstrativo IRPF anual separando contratado, recebido e saldo por recibos com e sem nota fiscal; anos de emissão e pagamento disponíveis conforme os registros locais.
+- Demonstrativo IRPF anual separando contratado, recebido e saldo por recibos com e sem nota fiscal; referência da parcela, emissão e pagamentos considerados nos anos disponíveis e agrupamentos.
 - Exportação e restauração de backup `.zip`, incluindo banco de dados, mídia e PDFs.
 - Atualizações automáticas por GitHub Releases, com aviso no aplicativo e instalação após confirmação.
 

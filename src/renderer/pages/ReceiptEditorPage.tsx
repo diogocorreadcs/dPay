@@ -62,6 +62,18 @@ export default function ReceiptEditorPage({
         if (receipt) {
           setCustomerId(String(receipt.cliente_id));
           setDescription(receipt.descricao);
+          setTransportArticle(receipt.parcela_artigo);
+          setStudentName(receipt.parcela_nome_aluno);
+          setInstallmentMonth(receipt.parcela_mes);
+          setInstallmentYear(String(receipt.parcela_ano));
+          const savedSuggestion = createTransportDescription({
+            article: receipt.parcela_artigo,
+            studentName: receipt.parcela_nome_aluno,
+            month: receipt.parcela_mes,
+            year: String(receipt.parcela_ano),
+          });
+          lastGeneratedDescription.current =
+            savedSuggestion === receipt.descricao ? savedSuggestion : "";
           setInvoiceIssued(receipt.nota_fiscal_emitida);
           setTotalInput(centsToMoneyInput(receipt.valor_total));
           setPaidInput(centsToMoneyInput(receipt.valor_pago));
@@ -182,6 +194,10 @@ export default function ReceiptEditorPage({
       valor_total: total,
       valor_pago: payments.length > 0 ? paymentSum : moneyToCents(paidInput),
       nota_fiscal_emitida: invoiceIssued,
+      parcela_artigo: transportArticle,
+      parcela_nome_aluno: studentName.trim(),
+      parcela_mes: installmentMonth,
+      parcela_ano: Number(installmentYear),
       pagamentos: payments.map((payment) => ({
         data_pagamento: payment.data_pagamento,
         valor: moneyToCents(payment.valor),

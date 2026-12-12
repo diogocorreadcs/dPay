@@ -10,6 +10,7 @@ import type {
 } from "../../shared/types";
 import { formatCurrency } from "../../shared/money";
 import { formatCpf } from "../../shared/validation";
+import { installmentMonths } from "../../shared/transportDescription";
 import type { AppPaths } from "../database/connection";
 
 const monthNames = [
@@ -54,6 +55,7 @@ export class PdfExportService {
               ${receipt.valor_falta === 0 ? "Quitado" : "Saldo pendente"}
             </span>
           </div>
+          <p class="muted">Parcela: ${escapeHtml(installmentMonths[receipt.parcela_mes - 1])} de ${receipt.parcela_ano} · Emitido em ${escapeHtml(formatDate(receipt.criado_em))}</p>
           <div class="receipt-values">
             <span>Contratado <strong>${formatCurrency(receipt.valor_total)}</strong></span>
             <span>Pago <strong>${formatCurrency(receipt.valor_pago)}</strong></span>
@@ -102,15 +104,15 @@ export class PdfExportService {
         ? ""
         : `Top ${report.filtros.limite_clientes} clientes por valor pago`,
       report.filtros.data_inicio || report.filtros.data_fim
-        ? `Pagamentos: ${formatDate(report.filtros.data_inicio)} a ${formatDate(report.filtros.data_fim)}`
-        : "Pagamentos: todo o histórico",
+        ? `Pagamentos (sem extrato, parcela): ${formatDate(report.filtros.data_inicio)} a ${formatDate(report.filtros.data_fim)}`
+        : "Pagamentos: todo o histórico (sem extrato, parcela)",
       `Forma: ${report.filtros.forma_pagamento}`,
       `Situação: ${report.filtros.situacao}`,
     ].filter(Boolean).join(" · ");
 
     const html = this.document(
       "Relatório por cliente",
-      `Ano de emissão no calendário: ${calendarYear}`,
+      `Ano da parcela no calendário: ${calendarYear}`,
       filterSummary,
       `
         <section class="totals">
@@ -154,7 +156,7 @@ export class PdfExportService {
     const html = this.document(
       "Demonstrativo anual para conferência do IRPF",
       `Ano-calendário ${report.ano_calendario}`,
-      `${report.resumo.clientes_count} clientes · ${report.resumo.recibos_count} recibos · Contratado e saldo por data de emissão; recebido por data do pagamento; nota fiscal conforme marcação do recibo`,
+      `${report.resumo.clientes_count} clientes · ${report.resumo.recibos_count} recibos · Calendário, contratado e saldo por referência da parcela (legados pela emissão); recebido por data do pagamento; sem extrato detalhado pela referência da parcela`,
       `
         <section class="totals annual-totals">
           ${summaryValueBreakdown(

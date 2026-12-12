@@ -12,6 +12,7 @@ import type {
 import { paymentMethods } from "../../shared/types";
 import { formatCurrency } from "../../shared/money";
 import { formatCpf } from "../../shared/validation";
+import { installmentMonths } from "../../shared/transportDescription";
 import { showActionToast } from "../actionToast";
 
 const initialFilters: CustomerReportFilters = {
@@ -325,7 +326,7 @@ export default function CustomerReportPage({
           {reportGroups.length > 0 && (
             <div className="calendar-toolbar">
               <label className="calendar-year-field">
-                <span>Ano de emissão</span>
+                <span>Ano da parcela</span>
                 <select
                   value={calendarYear}
                   onChange={(event) => setCalendarYear(Number(event.target.value))}
@@ -334,7 +335,7 @@ export default function CustomerReportPage({
                 </select>
               </label>
               <p className="calendar-definition">
-                O calendário agrupa recibos pela data de emissão; os filtros de período usam a data do pagamento.
+                O calendário usa mês/ano da parcela; recibos legados usam a emissão. Os filtros usam a data do pagamento ou, sem extrato, a referência da parcela.
               </p>
               <div className="calendar-legend" aria-label="Legenda do calendário">
                 <span><i className="paid" />Quitado</span>
@@ -382,6 +383,10 @@ export default function CustomerReportPage({
                               {receipt.valor_falta === 0 ? "Quitado" : "Saldo pendente"}
                             </span>
                           </header>
+                          <p className="report-receipt-reference">
+                            Parcela: {installmentMonths[receipt.parcela_mes - 1]} de {receipt.parcela_ano}
+                            {" · "}Emitido em {formatDate(receipt.criado_em)}
+                          </p>
                           <div className="report-contract-totals">
                             <span>Contratado <strong className="tabular">{formatCurrency(receipt.valor_total)}</strong></span>
                             <span>Pago <strong className="tabular">{formatCurrency(receipt.valor_pago)}</strong></span>

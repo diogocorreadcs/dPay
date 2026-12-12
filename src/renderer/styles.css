@@ -289,6 +289,7 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .receipt-id { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .7px; }
 .receipt-main strong { font-size: 14px; }
 .receipt-description { max-width: 100%; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.receipt-parcel-reference { color: var(--muted); font-size: 11px; }
 .receipt-meta { display: grid; justify-items: end; gap: 4px; color: var(--muted); font-size: 11px; }
 .receipt-meta strong { color: var(--text); font-size: 13px; }
 .receipt-status.paid, .receipt-signature-status.signed { color: #146B43; }
@@ -363,6 +364,7 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .receipt-payment-status.pending { color: #8A5600; }
 .receipt-paper .receipt-invoice-status { margin: 0 0 7px; font-size: 12px; }
 .receipt-paper .receipt-invoice-status.issued { font-weight: 650; }
+.receipt-paper .receipt-parcel-reference { margin: 0 0 5px; font-size: 12px; }
 .receipt-financial-value { display: grid; gap: 6px; padding: 12px; background: #F6F9F7; border: 1px solid var(--border); border-radius: 5px; }
 .receipt-financial-value span { color: var(--muted); font-size: 11px; }
 .receipt-financial-value strong { font-size: 16px; font-variant-numeric: tabular-nums; }
@@ -469,6 +471,7 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .report-receipt-heading h4 { margin: 0; font-size: 13px; font-weight: 600; }
 .report-receipt-heading span:not(.report-status) { color: var(--muted); font-size: 11px; }
 .report-receipt-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+.report-receipt-reference { margin: 5px 0 0; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .report-status { flex: 0 0 auto; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 650; }
 .report-status.paid { color: #0F4C33; background: var(--soft-green); }
 .report-status.pending { color: #8A5600; background: #FEF3C7; }

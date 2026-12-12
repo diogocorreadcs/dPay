@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { CompanyProfile, ReceiptDetails } from "../../shared/types";
 import { formatCurrency } from "../../shared/money";
 import { formatCpf } from "../../shared/validation";
+import { installmentMonths } from "../../shared/transportDescription";
 import dpayLogo from "../../../assets/dpay-logo.png";
 import { showActionToast } from "../actionToast";
 
@@ -185,6 +186,9 @@ export default function ReceiptViewPage({
         </p>
         <p className={`receipt-invoice-status ${receipt.nota_fiscal_emitida ? "issued" : ""}`}>
           Nota fiscal: {receipt.nota_fiscal_emitida ? "Emitida" : "Não emitida"}
+        </p>
+        <p className="receipt-parcel-reference">
+          Parcela: {installmentMonths[receipt.parcela_mes - 1]} de {receipt.parcela_ano}
         </p>
         <p className="receipt-created">Criado em {formatLongDate(receipt.criado_em)}</p>
 

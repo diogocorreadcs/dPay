@@ -22,6 +22,7 @@ export class ReceiptRepository {
       .prepare(
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, r.descricao,
                 r.valor_total, r.nota_fiscal_emitida,
+                r.parcela_artigo, r.parcela_nome_aluno, r.parcela_mes, r.parcela_ano,
                 COALESCE(payment_totals.valor_pago, r.valor_pago) AS valor_pago,
                 CASE WHEN COALESCE(payment_totals.valor_pago, r.valor_pago) >= r.valor_total
                      THEN 'QUITADO' ELSE 'PENDENTE' END AS status_pagamento,
@@ -52,6 +53,7 @@ export class ReceiptRepository {
       .prepare(
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, c.cpf AS cliente_cpf,
                 r.descricao, r.valor_total, r.nota_fiscal_emitida,
+                r.parcela_artigo, r.parcela_nome_aluno, r.parcela_mes, r.parcela_ano,
                 COALESCE(
                   (SELECT SUM(p.valor) FROM recibo_pagamentos p WHERE p.recibo_id = r.id),
                   r.valor_pago
@@ -139,6 +141,19 @@ export class ReceiptRepository {
     if (typeof input.nota_fiscal_emitida !== "boolean") {
       throw new Error("Informe se foi emitida nota fiscal para este recibo.");
     }
+    if (
+      (input.parcela_artigo !== "do" && input.parcela_artigo !== "da") ||
+      typeof input.parcela_nome_aluno !== "string" ||
+      input.parcela_nome_aluno.trim().length > 200 ||
+      !Number.isSafeInteger(input.parcela_mes) ||
+      input.parcela_mes < 1 ||
+      input.parcela_mes > 12 ||
+      !Number.isSafeInteger(input.parcela_ano) ||
+      input.parcela_ano < 1900 ||
+      input.parcela_ano > 9999
+    ) {
+      throw new Error("Confira a referência da parcela, incluindo mês e ano.");
+    }
     if (!Array.isArray(input.pagamentos)) {
       throw new Error("O extrato de pagamentos é inválido.");
     }
@@ -177,7 +192,8 @@ export class ReceiptRepository {
         db.prepare(
           `UPDATE recibos
            SET cliente_id = ?, descricao = ?, valor_total = ?, valor_pago = ?,
-               nota_fiscal_emitida = ?,
+               nota_fiscal_emitida = ?, parcela_artigo = ?, parcela_nome_aluno = ?,
+               parcela_mes = ?, parcela_ano = ?,
                pdf_path = NULL
            WHERE id = ?`,
         ).run(
@@ -186,6 +202,10 @@ export class ReceiptRepository {
           input.valor_total,
           paid,
           input.nota_fiscal_emitida ? 1 : 0,
+          input.parcela_artigo,
+          input.parcela_nome_aluno.trim(),
+          input.parcela_mes,
+          input.parcela_ano,
           input.id,
         );
         db.prepare("DELETE FROM recibo_pagamentos WHERE recibo_id = ?").run(input.id);
@@ -194,14 +214,19 @@ export class ReceiptRepository {
         const result = db.prepare(
           `INSERT INTO recibos
             (cliente_id, descricao, valor_total, valor_pago, nota_fiscal_emitida,
+             parcela_artigo, parcela_nome_aluno, parcela_mes, parcela_ano,
              status_assinatura, criado_em)
-           VALUES (?, ?, ?, ?, ?, 'PENDENTE', datetime('now'))`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDENTE', datetime('now'))`,
         ).run(
           input.cliente_id,
           descricao,
           input.valor_total,
           paid,
           input.nota_fiscal_emitida ? 1 : 0,
+          input.parcela_artigo,
+          input.parcela_nome_aluno.trim(),
+          input.parcela_mes,
+          input.parcela_ano,
         );
         receiptId = Number(result.lastInsertRowid);
       }

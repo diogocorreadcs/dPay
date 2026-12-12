@@ -10,6 +10,8 @@ interface ReceiptRow {
   valor_total: number;
   valor_pago: number;
   nota_fiscal_emitida: number;
+  parcela_mes: number;
+  parcela_ano: number;
   pagamento_id: number | null;
   data_pagamento: string | null;
   pagamento_valor: number | null;
@@ -30,6 +32,8 @@ interface GroupedReceipt {
   valor_total: number;
   valor_pago: number;
   nota_fiscal_emitida: boolean;
+  parcela_mes: number;
+  parcela_ano: number;
   tem_extrato: boolean;
   pagamentos: AnnualPayment[];
 }
@@ -67,7 +71,7 @@ export class AnnualTaxRepository {
       .prepare(
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, c.cpf AS cliente_cpf,
                 r.criado_em, r.valor_total,
-                r.nota_fiscal_emitida,
+                r.nota_fiscal_emitida, r.parcela_mes, r.parcela_ano,
                 COALESCE(payment_totals.valor_pago, r.valor_pago) AS valor_pago,
                 p.id AS pagamento_id, p.data_pagamento, p.valor AS pagamento_valor
          FROM recibos r
@@ -80,9 +84,10 @@ export class AnnualTaxRepository {
          LEFT JOIN recibo_pagamentos p ON p.recibo_id = r.id
          WHERE (r.criado_em >= ? AND r.criado_em < ?)
             OR (p.data_pagamento >= ? AND p.data_pagamento < ?)
+            OR r.parcela_ano = ?
          ORDER BY c.nome COLLATE NOCASE, r.id, p.data_pagamento, p.id`,
       )
-      .all(start, end, start, end) as ReceiptRow[];
+      .all(start, end, start, end, year) as ReceiptRow[];
 
     const receipts = new Map<number, GroupedReceipt>();
     for (const row of rows) {
@@ -97,6 +102,8 @@ export class AnnualTaxRepository {
           valor_total: row.valor_total,
           valor_pago: row.valor_pago,
           nota_fiscal_emitida: row.nota_fiscal_emitida === 1,
+          parcela_mes: row.parcela_mes,
+          parcela_ano: row.parcela_ano,
           tem_extrato: row.pagamento_id !== null,
           pagamentos: [],
         };
@@ -132,17 +139,17 @@ export class AnnualTaxRepository {
     let pendingWithoutInvoice = 0;
 
     for (const receipt of receipts.values()) {
-      const issuedThisYear = isInYear(receipt.criado_em, year);
+      const referencedThisYear = receipt.parcela_ano === year;
       const yearlyPayments = receipt.tem_extrato
         ? receipt.pagamentos.filter((payment) => isInYear(payment.data_pagamento, year))
-        : issuedThisYear && receipt.valor_pago > 0
+        : referencedThisYear && receipt.valor_pago > 0
           ? [{
-              data_pagamento: receipt.criado_em.slice(0, 10),
+              data_pagamento: `${receipt.parcela_ano}-${String(receipt.parcela_mes).padStart(2, "0")}-01`,
               valor: receipt.valor_pago,
               nota_fiscal_emitida: receipt.nota_fiscal_emitida,
             }]
           : [];
-      if (!issuedThisYear && yearlyPayments.length === 0) continue;
+      if (!referencedThisYear && yearlyPayments.length === 0) continue;
 
       const customer = customers.get(receipt.cliente_id) ?? {
         cliente_id: receipt.cliente_id,
@@ -163,7 +170,7 @@ export class AnnualTaxRepository {
       customer.recibos.add(receipt.id);
       includedReceiptIds.add(receipt.id);
 
-      if (issuedThisYear) {
+      if (referencedThisYear) {
         valueContracted = addCents(valueContracted, receipt.valor_total);
         customer.valor_contratado = addCents(customer.valor_contratado, receipt.valor_total);
         if (receipt.nota_fiscal_emitida) {
@@ -285,6 +292,8 @@ export class AnnualTaxRepository {
         `SELECT DISTINCT CAST(substr(date_value, 1, 4) AS INTEGER) AS year
          FROM (
            SELECT criado_em AS date_value FROM recibos
+           UNION ALL
+           SELECT CAST(parcela_ano AS TEXT) || '-01-01' AS date_value FROM recibos
            UNION ALL
            SELECT data_pagamento AS date_value FROM recibo_pagamentos
          )

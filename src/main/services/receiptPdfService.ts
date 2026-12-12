@@ -6,6 +6,7 @@ import type { AppPaths } from "../database/connection";
 import type { CompanyProfile, ReceiptDetails } from "../../shared/types";
 import { formatCurrency } from "../../shared/money";
 import { formatCpf } from "../../shared/validation";
+import { installmentMonths } from "../../shared/transportDescription";
 import { MediaService } from "./mediaService";
 
 export class ReceiptPdfService {
@@ -107,6 +108,7 @@ export class ReceiptPdfService {
           .payment-status.paid { color: #146B43; }
           .payment-status.pending { color: #8A5600; }
           .invoice-status { margin: -2px 0 8px; color: #4B6156; font-size: 9pt; }
+          .parcel-reference { margin: -2px 0 5px; color: #4B6156; font-size: 9pt; }
           .created { margin-bottom: 23px; color: #4B6156; font-size: 9pt; text-align: right; }
           section { margin-top: 19px; }
           section h2 { margin-bottom: 9px; font-size: 11pt; font-weight: 700; }
@@ -157,6 +159,7 @@ export class ReceiptPdfService {
               Situação financeira: ${receipt.status_pagamento === "QUITADO" ? "Quitado" : "Saldo pendente"}
             </p>
             <p class="invoice-status">Nota fiscal: ${receipt.nota_fiscal_emitida ? "Emitida" : "Não emitida"}</p>
+            <p class="parcel-reference">Parcela: ${escapeHtml(installmentMonths[receipt.parcela_mes - 1])} de ${receipt.parcela_ano}</p>
             <p class="created">Criado em ${escapeHtml(formatLongDate(receipt.criado_em))}</p>
           </section>
           <section>

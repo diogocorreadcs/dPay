@@ -20,6 +20,10 @@ interface ReceiptRow {
   valor_total: number;
   valor_pago: number;
   nota_fiscal_emitida: number;
+  parcela_artigo: "do" | "da";
+  parcela_nome_aluno: string;
+  parcela_mes: number;
+  parcela_ano: number;
   pagamento_id: number | null;
   data_pagamento: string | null;
   pagamento_valor: number | null;
@@ -42,6 +46,7 @@ export class CustomerReportRepository {
       .prepare(
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, c.cpf AS cliente_cpf,
                 r.descricao, r.criado_em, r.valor_total, r.nota_fiscal_emitida,
+                r.parcela_artigo, r.parcela_nome_aluno, r.parcela_mes, r.parcela_ano,
                 COALESCE(payment_totals.valor_pago, r.valor_pago) AS valor_pago,
                 p.id AS pagamento_id, p.data_pagamento, p.valor AS pagamento_valor,
                 p.forma_pagamento
@@ -73,6 +78,10 @@ export class CustomerReportRepository {
           valor_pago: row.valor_pago,
           valor_falta: Math.max(0, row.valor_total - row.valor_pago),
           nota_fiscal_emitida: row.nota_fiscal_emitida === 1,
+          parcela_artigo: row.parcela_artigo,
+          parcela_nome_aluno: row.parcela_nome_aluno,
+          parcela_mes: row.parcela_mes,
+          parcela_ano: row.parcela_ano,
           pagamentos: [],
           hasRecordedPayments: row.pagamento_id !== null,
         };
@@ -99,7 +108,7 @@ export class CustomerReportRepository {
         ? receipt.pagamentos
         : receipt.valor_pago > 0
           ? [{
-              data_pagamento: receipt.criado_em.slice(0, 10),
+              data_pagamento: parcelReferenceDate(receipt.parcela_ano, receipt.parcela_mes),
               valor: receipt.valor_pago,
               forma_pagamento: null,
               sem_extrato: true,
@@ -108,14 +117,15 @@ export class CustomerReportRepository {
       const payments = sourcePayments.filter((payment) => matchesFilters(payment, normalized));
 
       const hasDateFilter = Boolean(normalized.data_inicio || normalized.data_fim);
-      const matchesCreationPeriod =
-        (!normalized.data_inicio || receipt.criado_em.slice(0, 10) >= normalized.data_inicio) &&
-        (!normalized.data_fim || receipt.criado_em.slice(0, 10) <= normalized.data_fim);
+      const referenceDate = parcelReferenceDate(receipt.parcela_ano, receipt.parcela_mes);
+      const matchesReferencePeriod =
+        (!normalized.data_inicio || referenceDate >= normalized.data_inicio) &&
+        (!normalized.data_fim || referenceDate <= normalized.data_fim);
       const isUnitemizedPending = !hasRecordedPayments && receipt.valor_pago === 0;
       const canShowWithoutMatchingPayment =
         normalized.forma_pagamento === "Todas" &&
         ((!hasDateFilter && !hasRecordedPayments) ||
-          (hasDateFilter && matchesCreationPeriod && isUnitemizedPending));
+          (hasDateFilter && matchesReferencePeriod && isUnitemizedPending));
 
       if (
         (hasRecordedPayments && payments.length === 0) ||
@@ -169,8 +179,8 @@ export class CustomerReportRepository {
     const annualStatus = new Map<number, Map<number, Map<number, "quitado" | "pendente">>>();
     for (const receipt of grouped.values()) {
       if (!includedClientIds.has(receipt.cliente_id)) continue;
-      const year = Number(receipt.criado_em.slice(0, 4));
-      const month = Number(receipt.criado_em.slice(5, 7));
+      const year = receipt.parcela_ano;
+      const month = receipt.parcela_mes;
       if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
         continue;
       }
@@ -191,7 +201,7 @@ export class CustomerReportRepository {
       );
     }
 
-    const calendarYears = this.getIssueYears();
+    const calendarYears = this.getCalendarYears();
     const calendars: CustomerReportCalendar[] = includedClients.flatMap(([customerId]) =>
       calendarYears.map((year) => ({
         cliente_id: customerId,
@@ -217,12 +227,20 @@ export class CustomerReportRepository {
     };
   }
 
-  private getIssueYears(): number[] {
+  private getCalendarYears(): number[] {
     const rows = this.getDb()
       .prepare(
         `SELECT DISTINCT CAST(substr(criado_em, 1, 4) AS INTEGER) AS year
          FROM recibos
          WHERE CAST(substr(criado_em, 1, 4) AS INTEGER) BETWEEN 1900 AND 9999
+         UNION
+         SELECT DISTINCT parcela_ano AS year
+         FROM recibos
+         WHERE parcela_ano BETWEEN 1900 AND 9999
+         UNION
+         SELECT DISTINCT CAST(substr(data_pagamento, 1, 4) AS INTEGER) AS year
+         FROM recibo_pagamentos
+         WHERE CAST(substr(data_pagamento, 1, 4) AS INTEGER) BETWEEN 1900 AND 9999
          ORDER BY year DESC`,
       )
       .all() as Array<{ year: number }>;
@@ -301,4 +319,8 @@ function matchesFilters(
     (filters.forma_pagamento === "Todas" ||
       payment.forma_pagamento === filters.forma_pagamento)
   );
+}
+
+function parcelReferenceDate(year: number, month: number): string {
+  return `${year}-${String(month).padStart(2, "0")}-01`;
 }

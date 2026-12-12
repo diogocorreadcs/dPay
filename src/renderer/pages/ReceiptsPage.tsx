@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReceiptSummary } from "../../shared/types";
 import { formatCurrency } from "../../shared/money";
+import { installmentMonths } from "../../shared/transportDescription";
 
 export default function ReceiptsPage({
   onCreate,
@@ -78,6 +79,9 @@ export default function ReceiptsPage({
                 <span className="receipt-id">RECIBO {String(receipt.id).padStart(5, "0")}</span>
                 <strong>{receipt.cliente_nome}</strong>
                 <span className="receipt-description">{receipt.descricao}</span>
+                <span className="receipt-parcel-reference">
+                  Parcela: {installmentMonths[receipt.parcela_mes - 1]} de {receipt.parcela_ano}
+                </span>
                 <span className={`receipt-invoice-status ${receipt.nota_fiscal_emitida ? "issued" : ""}`}>
                   {receipt.nota_fiscal_emitida ? "Nota fiscal emitida" : "Sem nota fiscal"}
                 </span>

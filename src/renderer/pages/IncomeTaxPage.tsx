@@ -75,7 +75,7 @@ export default function IncomeTaxPage() {
         <div>
           <div className="eyebrow">ORGANIZAÇÃO ANUAL</div>
           <h1>Declaração de Imposto de Renda</h1>
-          <p>Contratado e saldo usam a emissão do recibo; recebido usa a data do pagamento. A referência do serviço não altera os agrupamentos.</p>
+          <p>Contratado e saldo usam o ano da parcela; recebimentos usam a data do pagamento. Sem extrato detalhado, o valor pago é atribuído ao mês da parcela.</p>
         </div>
         <div className="income-tax-actions">
           <label className="field income-tax-year">
@@ -179,7 +179,7 @@ export default function IncomeTaxPage() {
             <div className="section-heading-row">
               <div>
                 <h2>Detalhamento por cliente / pagador</h2>
-                <p>Contratado e saldo usam o ano de emissão; recebido usa o ano dos pagamentos. A classificação fiscal segue a marcação do recibo.</p>
+                <p>Contratado e saldo usam o ano da parcela; recebido segue a data dos pagamentos. Valores sem extrato usam a referência da parcela.</p>
               </div>
             </div>
             <div className="table-scroll">
@@ -249,6 +249,7 @@ function buildSummaryText(report: AnnualTaxReport): string {
   const lines = [
     `dPay — Demonstrativo anual para conferência do IRPF`,
     `Ano-calendário: ${report.ano_calendario}`,
+    "Contratado e saldo agrupados pela referência da parcela (legados pela emissão); recebimentos pela data do pagamento; valores sem extrato pela referência da parcela.",
     `Total contratado no ano: ${formatCurrency(report.resumo.valor_contratado)}`,
     `Contratado com nota fiscal: ${formatCurrency(report.resumo.contratado_com_nota_fiscal)}`,
     `Contratado sem nota fiscal: ${formatCurrency(report.resumo.contratado_sem_nota_fiscal)}`,

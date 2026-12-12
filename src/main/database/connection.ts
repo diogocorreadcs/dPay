@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
+import { parseTransportDescription } from "../../shared/transportDescription";
 
 export interface AppPaths {
   root: string;
@@ -39,6 +40,10 @@ const schema = `
     valor_total INTEGER NOT NULL CHECK (valor_total > 0),
     valor_pago INTEGER NOT NULL DEFAULT 0 CHECK (valor_pago >= 0),
     nota_fiscal_emitida INTEGER NOT NULL DEFAULT 0 CHECK (nota_fiscal_emitida IN (0, 1)),
+    parcela_artigo TEXT CHECK (parcela_artigo IN ('do', 'da')),
+    parcela_nome_aluno TEXT,
+    parcela_mes INTEGER CHECK (parcela_mes BETWEEN 1 AND 12),
+    parcela_ano INTEGER CHECK (parcela_ano BETWEEN 1900 AND 9999),
     status_assinatura TEXT NOT NULL DEFAULT 'PENDENTE'
       CHECK (status_assinatura IN ('PENDENTE', 'ASSINADO')),
     empresa_assinou INTEGER NOT NULL DEFAULT 0 CHECK (empresa_assinou IN (0, 1)),
@@ -87,11 +92,12 @@ export function openDatabase(filePath: string): Database.Database {
   if (!customerColumns.some((column) => column.name === "cpf")) {
     db.exec("ALTER TABLE clientes ADD COLUMN cpf TEXT NOT NULL DEFAULT ''");
   }
+  ensureReceiptInvoiceColumn(db);
+  ensureReceiptInstallmentColumns(db);
   if (receiptColumns.some((column) => column.name === "token_assinatura")) {
     removeOnlineSignatureToken(db);
   }
   ensureReceiptSignatureColumns(db);
-  ensureReceiptInvoiceColumn(db);
   reconcileReceiptPayments(db);
   return db;
 }
@@ -130,6 +136,76 @@ function ensureReceiptInvoiceColumn(db: Database.Database): void {
   })();
 }
 
+function ensureReceiptInstallmentColumns(db: Database.Database): void {
+  const columns = db.pragma("table_info(recibos)") as Array<{ name: string }>;
+  const names = new Set(columns.map((column) => column.name));
+  const missingColumns = [
+    ["parcela_artigo", "TEXT CHECK (parcela_artigo IN ('do', 'da'))"],
+    ["parcela_nome_aluno", "TEXT"],
+    ["parcela_mes", "INTEGER CHECK (parcela_mes BETWEEN 1 AND 12)"],
+    ["parcela_ano", "INTEGER CHECK (parcela_ano BETWEEN 1900 AND 9999)"],
+  ] as const;
+  const shouldInvalidatePdfs = missingColumns.some(([name]) => !names.has(name));
+  const missingDefinition = missingColumns
+    .filter(([name]) => !names.has(name))
+    .map(([name, definition]) => `ALTER TABLE recibos ADD COLUMN ${name} ${definition};`)
+    .join("\n");
+
+  db.transaction(() => {
+    if (missingDefinition) db.exec(missingDefinition);
+    if (shouldInvalidatePdfs) {
+      db.exec("UPDATE recibos SET pdf_path = NULL WHERE pdf_path IS NOT NULL");
+    }
+
+    const receipts = db.prepare(
+      `SELECT id, descricao, criado_em, parcela_artigo, parcela_nome_aluno,
+              parcela_mes, parcela_ano
+       FROM recibos`,
+    ).all() as Array<{
+      id: number;
+      descricao: string;
+      criado_em: string;
+      parcela_artigo: string | null;
+      parcela_nome_aluno: string | null;
+      parcela_mes: number | null;
+      parcela_ano: number | null;
+    }>;
+    const update = db.prepare(
+      `UPDATE recibos
+       SET parcela_artigo = ?, parcela_nome_aluno = ?, parcela_mes = ?, parcela_ano = ?
+       WHERE id = ?`,
+    );
+    for (const receipt of receipts) {
+      const parsed = parseTransportDescription(receipt.descricao);
+      const createdDate = /^(\d{4})-(\d{2})-\d{2}/.exec(receipt.criado_em);
+      const inferredYear = Number(createdDate?.[1]);
+      const inferredMonth = Number(createdDate?.[2]);
+      const article = receipt.parcela_artigo === "da" || receipt.parcela_artigo === "do"
+        ? receipt.parcela_artigo
+        : parsed?.article ?? "do";
+      const studentName = receipt.parcela_nome_aluno ?? parsed?.studentName ?? "";
+      const month = receipt.parcela_mes && receipt.parcela_mes >= 1 && receipt.parcela_mes <= 12
+        ? receipt.parcela_mes
+        : parsed?.month ?? inferredMonth;
+      const year = receipt.parcela_ano && receipt.parcela_ano >= 1900 && receipt.parcela_ano <= 9999
+        ? receipt.parcela_ano
+        : parsed?.year ?? inferredYear;
+      if (!Number.isInteger(month) || month < 1 || month > 12 ||
+          !Number.isInteger(year) || year < 1900 || year > 9999) {
+        throw new Error(`Não foi possível determinar a referência da parcela do recibo ${receipt.id}.`);
+      }
+      if (
+        receipt.parcela_artigo !== article ||
+        receipt.parcela_nome_aluno !== studentName ||
+        receipt.parcela_mes !== month ||
+        receipt.parcela_ano !== year
+      ) {
+        update.run(article, studentName, month, year, receipt.id);
+      }
+    }
+  })();
+}
+
 function reconcileReceiptPayments(db: Database.Database): void {
   db.transaction(() => {
     db.prepare(
@@ -154,8 +230,19 @@ function reconcileReceiptPayments(db: Database.Database): void {
 
 function removeOnlineSignatureToken(db: Database.Database): void {
   const previousColumns = db.pragma("table_info(recibos)") as Array<{ name: string }>;
-  const hadInvoiceColumn = previousColumns.some((column) => column.name === "nota_fiscal_emitida");
+  const previousNames = new Set(previousColumns.map((column) => column.name));
+  const hadInvoiceColumn = previousNames.has("nota_fiscal_emitida");
   const invoiceValue = hadInvoiceColumn ? "nota_fiscal_emitida" : "0";
+  const companySignedValue = previousNames.has("empresa_assinou") ? "empresa_assinou" : "0";
+  const companySignedAtValue = previousNames.has("empresa_assinada_em")
+    ? "empresa_assinada_em"
+    : "NULL";
+  const installmentValues = [
+    "parcela_artigo",
+    "parcela_nome_aluno",
+    "parcela_mes",
+    "parcela_ano",
+  ].map((column) => previousNames.has(column) ? column : "NULL");
   db.pragma("foreign_keys = OFF");
   try {
     db.transaction(() => {
@@ -167,18 +254,28 @@ function removeOnlineSignatureToken(db: Database.Database): void {
           valor_total INTEGER NOT NULL CHECK (valor_total > 0),
           valor_pago INTEGER NOT NULL DEFAULT 0 CHECK (valor_pago >= 0),
           nota_fiscal_emitida INTEGER NOT NULL DEFAULT 0 CHECK (nota_fiscal_emitida IN (0, 1)),
+          parcela_artigo TEXT CHECK (parcela_artigo IN ('do', 'da')),
+          parcela_nome_aluno TEXT,
+          parcela_mes INTEGER CHECK (parcela_mes BETWEEN 1 AND 12),
+          parcela_ano INTEGER CHECK (parcela_ano BETWEEN 1900 AND 9999),
           status_assinatura TEXT NOT NULL DEFAULT 'PENDENTE'
             CHECK (status_assinatura IN ('PENDENTE', 'ASSINADO')),
+          empresa_assinou INTEGER NOT NULL DEFAULT 0 CHECK (empresa_assinou IN (0, 1)),
+          empresa_assinada_em TEXT,
           assinatura_cliente_path TEXT,
           assinado_em TEXT,
           criado_em TEXT NOT NULL,
           pdf_path TEXT
         );
         INSERT INTO recibos_local_only (
-          id, cliente_id, descricao, valor_total, valor_pago, nota_fiscal_emitida, status_assinatura,
-          assinatura_cliente_path, assinado_em, criado_em, pdf_path
+          id, cliente_id, descricao, valor_total, valor_pago, nota_fiscal_emitida,
+          parcela_artigo, parcela_nome_aluno, parcela_mes, parcela_ano, status_assinatura,
+          empresa_assinou, empresa_assinada_em, assinatura_cliente_path, assinado_em,
+          criado_em, pdf_path
         )
-        SELECT id, cliente_id, descricao, valor_total, valor_pago, ${invoiceValue}, status_assinatura,
+        SELECT id, cliente_id, descricao, valor_total, valor_pago, ${invoiceValue},
+               ${installmentValues.join(", ")}, status_assinatura,
+               ${companySignedValue}, ${companySignedAtValue},
                assinatura_cliente_path, assinado_em, criado_em, pdf_path
         FROM recibos;
         DROP TABLE recibos;
