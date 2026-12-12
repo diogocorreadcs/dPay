@@ -147,6 +147,9 @@ export default function ReceiptViewPage({
             missing
           />
         </section>
+        <p className={`receipt-payment-status ${receipt.status_pagamento === "QUITADO" ? "paid" : "pending"}`}>
+          Situação financeira: {receipt.status_pagamento === "QUITADO" ? "Quitado" : "Saldo pendente"}
+        </p>
         <p className="receipt-created">Criado em {formatLongDate(receipt.criado_em)}</p>
 
         <section className="receipt-paper-section">

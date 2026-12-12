@@ -109,6 +109,9 @@ export class ReceiptPdfService {
           .amount span { display: block; margin-bottom: 6px; color: #4B6156; font-size: 8pt; }
           .amount strong { font-size: 13pt; font-variant-numeric: tabular-nums; }
           .amount.missing { background: #FEF3C7; border-color: #F2D99A; }
+          .payment-status { margin: -7px 0 8px; font-size: 9pt; font-weight: 650; }
+          .payment-status.paid { color: #146B43; }
+          .payment-status.pending { color: #8A5600; }
           .created { margin-bottom: 23px; color: #4B6156; font-size: 9pt; text-align: right; }
           section { margin-top: 19px; }
           section h2 { margin-bottom: 9px; font-size: 11pt; font-weight: 700; }
@@ -154,6 +157,9 @@ export class ReceiptPdfService {
               <div class="amount"><span>Pago</span><strong>${formatCurrency(receipt.valor_pago)}</strong></div>
               <div class="amount missing"><span>Falta</span><strong>${formatCurrency(Math.max(0, receipt.valor_total - receipt.valor_pago))}</strong></div>
             </div>
+            <p class="payment-status ${receipt.status_pagamento === "QUITADO" ? "paid" : "pending"}">
+              Situação financeira: ${receipt.status_pagamento === "QUITADO" ? "Quitado" : "Saldo pendente"}
+            </p>
             <p class="created">Criado em ${escapeHtml(formatLongDate(receipt.criado_em))}</p>
           </section>
           <section>

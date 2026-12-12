@@ -58,3 +58,14 @@ export function formatCurrency(cents: number): string {
     currency: "BRL",
   }).format(cents / 100);
 }
+
+export function getMissingCents(totalCents: number, paidCents: number): number {
+  return Math.max(0, totalCents - paidCents);
+}
+
+export function getReceiptPaymentStatus(
+  totalCents: number,
+  paidCents: number,
+): "QUITADO" | "PENDENTE" {
+  return getMissingCents(totalCents, paidCents) === 0 ? "QUITADO" : "PENDENTE";
+}

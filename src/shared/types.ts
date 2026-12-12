@@ -68,6 +68,7 @@ export interface ReceiptSummary {
   descricao: string;
   valor_total: number;
   valor_pago: number;
+  status_pagamento: "QUITADO" | "PENDENTE";
   status_assinatura: "PENDENTE" | "ASSINADO";
   assinatura_cliente_path: string | null;
   assinado_em: string | null;
@@ -96,7 +97,8 @@ export type ReportStatusFilter = "todos" | "quitado" | "pendente";
 export type ReportPaymentMethodFilter = PaymentMethod | "Todas";
 
 export interface CustomerReportFilters {
-  cliente_id: number | null;
+  cliente_ids: number[];
+  limite_clientes: number | null;
   data_inicio: string;
   data_fim: string;
   forma_pagamento: ReportPaymentMethodFilter;
@@ -126,6 +128,7 @@ export interface CustomerReportReceipt {
 export interface CustomerReport {
   filtros: CustomerReportFilters;
   recibos: CustomerReportReceipt[];
+  clientes_incluidos: number;
   valor_total_contratado: number;
   valor_pago_no_periodo: number;
   valor_em_aberto: number;

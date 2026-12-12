@@ -33,19 +33,28 @@ export class CustomerReportRepository {
 
   get(filters: CustomerReportFilters): CustomerReport {
     const normalized = validateFilters(filters);
+    const customerFilter = normalized.cliente_ids.length
+      ? `AND r.cliente_id IN (${normalized.cliente_ids.map(() => "?").join(", ")})`
+      : "";
     const rows = this.getDb()
       .prepare(
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, c.cpf AS cliente_cpf,
-                r.descricao, r.criado_em, r.valor_total, r.valor_pago,
+                r.descricao, r.criado_em, r.valor_total,
+                COALESCE(payment_totals.valor_pago, r.valor_pago) AS valor_pago,
                 p.id AS pagamento_id, p.data_pagamento, p.valor AS pagamento_valor,
                 p.forma_pagamento
          FROM recibos r
          JOIN clientes c ON c.id = r.cliente_id
+         LEFT JOIN (
+           SELECT recibo_id, SUM(valor) AS valor_pago
+           FROM recibo_pagamentos
+           GROUP BY recibo_id
+         ) payment_totals ON payment_totals.recibo_id = r.id
          LEFT JOIN recibo_pagamentos p ON p.recibo_id = r.id
-         WHERE (@cliente_id IS NULL OR r.cliente_id = @cliente_id)
+         WHERE 1 = 1 ${customerFilter}
          ORDER BY r.criado_em DESC, r.id DESC, p.data_pagamento, p.id`,
       )
-      .all({ cliente_id: normalized.cliente_id }) as ReceiptRow[];
+      .all(...normalized.cliente_ids) as ReceiptRow[];
 
     const grouped = new Map<number, GroupedReceipt>();
     for (const row of rows) {
@@ -80,7 +89,7 @@ export class CustomerReportRepository {
       }
     }
 
-    const receipts: CustomerReportReceipt[] = [];
+    const filteredReceipts: CustomerReportReceipt[] = [];
     for (const receipt of grouped.values()) {
       const hasRecordedPayments = receipt.hasRecordedPayments;
       const sourcePayments: CustomerReportPayment[] = hasRecordedPayments
@@ -119,12 +128,45 @@ export class CustomerReportRepository {
       }
       receipt.pagamentos = payments;
       const { hasRecordedPayments: _hasRecordedPayments, ...reportReceipt } = receipt;
-      receipts.push(reportReceipt);
+      filteredReceipts.push(reportReceipt);
+    }
+
+    const clientTotals = new Map<number, { name: string; paid: number }>();
+    for (const receipt of filteredReceipts) {
+      const current = clientTotals.get(receipt.cliente_id) ?? {
+        name: receipt.cliente_nome,
+        paid: 0,
+      };
+      current.paid += receipt.pagamentos.reduce((sum, payment) => sum + payment.valor, 0);
+      clientTotals.set(receipt.cliente_id, current);
+    }
+
+    const rankedClients = [...clientTotals.entries()].sort((first, second) =>
+      second[1].paid - first[1].paid ||
+      first[1].name.localeCompare(second[1].name, "pt-BR") ||
+      first[0] - second[0],
+    );
+    const includedClients = normalized.limite_clientes === null
+      ? rankedClients
+      : rankedClients.slice(0, normalized.limite_clientes);
+    const includedClientIds = new Set(includedClients.map(([id]) => id));
+    const receipts = filteredReceipts.filter((receipt) =>
+      includedClientIds.has(receipt.cliente_id),
+    );
+    if (normalized.limite_clientes !== null) {
+      const rank = new Map(includedClients.map(([id], index) => [id, index]));
+      receipts.sort((first, second) =>
+        (rank.get(first.cliente_id) ?? Number.MAX_SAFE_INTEGER) -
+          (rank.get(second.cliente_id) ?? Number.MAX_SAFE_INTEGER) ||
+        second.criado_em.localeCompare(first.criado_em) ||
+        second.id - first.id,
+      );
     }
 
     return {
       filtros: normalized,
       recibos: receipts,
+      clientes_incluidos: includedClients.length,
       valor_total_contratado: receipts.reduce((sum, receipt) => sum + receipt.valor_total, 0),
       valor_pago_no_periodo: receipts.reduce(
         (sum, receipt) => sum + receipt.pagamentos.reduce((paid, payment) => paid + payment.valor, 0),
@@ -139,9 +181,19 @@ function validateFilters(filters: CustomerReportFilters): CustomerReportFilters 
   if (!filters || typeof filters !== "object") {
     throw new Error("Os filtros do relatório são inválidos.");
   }
-  const clienteId = filters.cliente_id;
-  if (clienteId !== null && (!Number.isSafeInteger(clienteId) || clienteId < 1)) {
-    throw new Error("Selecione um cliente válido.");
+  if (!Array.isArray(filters.cliente_ids) || filters.cliente_ids.length > 500) {
+    throw new Error("A seleção de clientes é inválida ou excede o limite.");
+  }
+  const clienteIds = [...new Set(filters.cliente_ids)];
+  if (clienteIds.some((id) => !Number.isSafeInteger(id) || id < 1)) {
+    throw new Error("A seleção de clientes contém um item inválido.");
+  }
+  const limiteClientes = filters.limite_clientes;
+  if (
+    limiteClientes !== null &&
+    (!Number.isSafeInteger(limiteClientes) || limiteClientes < 1 || limiteClientes > 500)
+  ) {
+    throw new Error("O limite deve ser um número inteiro entre 1 e 500.");
   }
   const dataInicio = validateDateFilter(filters.data_inicio, "inicial");
   const dataFim = validateDateFilter(filters.data_fim, "final");
@@ -158,7 +210,8 @@ function validateFilters(filters: CustomerReportFilters): CustomerReportFilters 
     throw new Error("A situação selecionada é inválida.");
   }
   return {
-    cliente_id: clienteId,
+    cliente_ids: clienteIds,
+    limite_clientes: limiteClientes,
     data_inicio: dataInicio,
     data_fim: dataFim,
     forma_pagamento: filters.forma_pagamento,

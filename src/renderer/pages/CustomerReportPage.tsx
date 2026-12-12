@@ -12,7 +12,8 @@ import { formatCurrency } from "../../shared/money";
 import { formatCpf } from "../../shared/validation";
 
 const initialFilters: CustomerReportFilters = {
-  cliente_id: null,
+  cliente_ids: [],
+  limite_clientes: null,
   data_inicio: "",
   data_fim: "",
   forma_pagamento: "Todas",
@@ -27,8 +28,9 @@ export default function CustomerReportPage({
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [filters, setFilters] = useState<CustomerReportFilters>(() => ({
     ...initialFilters,
-    cliente_id: initialCustomerId,
+    cliente_ids: initialCustomerId === null ? [] : [initialCustomerId],
   }));
+  const [customerSearch, setCustomerSearch] = useState("");
   const [report, setReport] = useState<CustomerReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -41,7 +43,7 @@ export default function CustomerReportPage({
           window.dpay.listCustomers(""),
           window.dpay.getCustomerReport({
             ...initialFilters,
-            cliente_id: initialCustomerId,
+            cliente_ids: initialCustomerId === null ? [] : [initialCustomerId],
           }),
         ]);
         if (!active) return;
@@ -89,6 +91,27 @@ export default function CustomerReportPage({
     }
   }
 
+  const visibleCustomers = customers.filter((customer) => {
+    const term = customerSearch.trim().toLocaleLowerCase("pt-BR");
+    const digits = term.replace(/\D/g, "");
+    return !term ||
+      customer.nome.toLocaleLowerCase("pt-BR").includes(term) ||
+      (digits.length > 0 && (customer.cpf ?? "").includes(digits));
+  });
+
+  function toggleCustomer(customerId: number, checked: boolean) {
+    const next = new Set(filters.cliente_ids);
+    if (checked) next.add(customerId);
+    else next.delete(customerId);
+    update("cliente_ids", [...next]);
+  }
+
+  function selectVisibleCustomers() {
+    const next = new Set(filters.cliente_ids);
+    visibleCustomers.forEach((customer) => next.add(customer.id));
+    update("cliente_ids", [...next]);
+  }
+
   return (
     <section className="customer-report-page">
       <div className="page-heading report-heading">
@@ -108,21 +131,59 @@ export default function CustomerReportPage({
       </div>
 
       <form className="report-filters" onSubmit={(event) => void applyFilters(event)}>
-        <label className="field">
-          <span>Cliente</span>
-          <select
-            value={filters.cliente_id ?? ""}
-            onChange={(event) => update(
-              "cliente_id",
-              event.target.value ? Number(event.target.value) : null,
-            )}
-          >
-            <option value="">Todos os clientes</option>
-            {customers.map((customer) => (
-              <option key={customer.id} value={customer.id}>{customer.nome}</option>
+        <div className="report-customer-picker">
+          <div className="report-picker-heading">
+            <label htmlFor="report-customer-search">Clientes</label>
+            <span className="report-picker-count">
+              {filters.cliente_ids.length === 0
+                ? "Todos os clientes"
+                : `${filters.cliente_ids.length} selecionados`}
+            </span>
+          </div>
+          <div className="report-picker-controls">
+            <input
+              id="report-customer-search"
+              type="search"
+              value={customerSearch}
+              onChange={(event) => setCustomerSearch(event.target.value)}
+              placeholder="Buscar por nome ou CPF"
+              aria-label="Buscar clientes para o relatório"
+            />
+            <button
+              className="text-button"
+              type="button"
+              disabled={visibleCustomers.length === 0}
+              onClick={selectVisibleCustomers}
+            >
+              Selecionar visíveis
+            </button>
+            <button
+              className="text-button"
+              type="button"
+              disabled={filters.cliente_ids.length === 0}
+              onClick={() => update("cliente_ids", [])}
+            >
+              Limpar seleção
+            </button>
+          </div>
+          <div className="report-customer-options" role="group" aria-label="Clientes incluídos">
+            {visibleCustomers.length === 0 ? (
+              <span className="report-customer-empty">Nenhum cliente encontrado.</span>
+            ) : visibleCustomers.map((customer) => (
+              <label className="report-customer-option" key={customer.id}>
+                <input
+                  type="checkbox"
+                  checked={filters.cliente_ids.includes(customer.id)}
+                  onChange={(event) => toggleCustomer(customer.id, event.target.checked)}
+                />
+                <span>{customer.nome}</span>
+              </label>
             ))}
-          </select>
-        </label>
+          </div>
+          <p className="report-filter-hint">
+            Sem seleção, o relatório inclui todos os clientes.
+          </p>
+        </div>
         <label className="field">
           <span>Pagamento a partir de</span>
           <input
@@ -160,6 +221,21 @@ export default function CustomerReportPage({
             <option value="pendente">Com saldo pendente</option>
           </select>
         </label>
+        <label className="field report-limit-field">
+          <span>Limitar a X clientes</span>
+          <input
+            type="number"
+            min={1}
+            max={500}
+            step={1}
+            value={filters.limite_clientes ?? ""}
+            onChange={(event) => update(
+              "limite_clientes",
+              event.target.value ? Number(event.target.value) : null,
+            )}
+          />
+          <small>Prioriza maior valor pago após os filtros.</small>
+        </label>
         <button className="button primary report-apply-button" type="submit" disabled={loading}>
           {loading ? "Consultando…" : "Aplicar filtros"}
         </button>
@@ -176,12 +252,24 @@ export default function CustomerReportPage({
                 ? `Período: ${formatDate(report.filtros.data_inicio)} a ${formatDate(report.filtros.data_fim)}`
                 : "Período: todo o histórico"}
             </p>
+            <p>
+              {report.filtros.cliente_ids.length
+                ? `${report.filtros.cliente_ids.length} cliente(s) selecionado(s)`
+                : "Todos os clientes"}
+              {report.filtros.limite_clientes !== null
+                ? ` · Top ${report.filtros.limite_clientes} por valor pago`
+                : ""}
+              {` · Forma: ${report.filtros.forma_pagamento} · Situação: ${report.filtros.situacao}`}
+            </p>
           </div>
           <section className="report-totals" aria-label="Resumo do relatório">
             <ReportTotal label="Total contratado" value={report.valor_total_contratado} />
             <ReportTotal label="Pago no período" value={report.valor_pago_no_periodo} />
             <ReportTotal label="Em aberto" value={report.valor_em_aberto} missing />
           </section>
+          <p className="report-result-count">
+            {report.clientes_incluidos} {report.clientes_incluidos === 1 ? "cliente incluído" : "clientes incluídos"}
+          </p>
 
           {loading ? (
             <p className="empty-state">Atualizando relatório…</p>

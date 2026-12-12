@@ -82,8 +82,11 @@ export default function ReceiptsPage({
               <div className="receipt-meta">
                 <strong className="tabular">{formatCurrency(receipt.valor_total)}</strong>
                 <span>{formatShortDate(receipt.criado_em)}</span>
-                <span className={receipt.status_assinatura === "ASSINADO" ? "receipt-status signed" : "receipt-status"}>
-                  {receipt.status_assinatura === "ASSINADO" ? "Assinado" : "Pendente"}
+                <span className={`receipt-status ${receipt.status_pagamento === "QUITADO" ? "paid" : "pending"}`}>
+                  {receipt.status_pagamento === "QUITADO" ? "Quitado" : "Saldo pendente"}
+                </span>
+                <span className={`receipt-signature-status ${receipt.status_assinatura === "ASSINADO" ? "signed" : ""}`}>
+                  {receipt.status_assinatura === "ASSINADO" ? "Assinado" : "Assinatura pendente"}
                 </span>
               </div>
               <div className="receipt-row-actions">

@@ -15,12 +15,21 @@ export class ReceiptRepository {
   list(): ReceiptSummary[] {
     return this.getDb()
       .prepare(
-        `SELECT r.*, c.nome AS cliente_nome,
-                COUNT(p.id) AS pagamentos_count
+        `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, r.descricao,
+                r.valor_total,
+                COALESCE(payment_totals.valor_pago, r.valor_pago) AS valor_pago,
+                CASE WHEN COALESCE(payment_totals.valor_pago, r.valor_pago) >= r.valor_total
+                     THEN 'QUITADO' ELSE 'PENDENTE' END AS status_pagamento,
+                r.status_assinatura, r.assinatura_cliente_path, r.assinado_em,
+                r.criado_em, r.pdf_path,
+                COALESCE(payment_totals.pagamentos_count, 0) AS pagamentos_count
          FROM recibos r
          JOIN clientes c ON c.id = r.cliente_id
-         LEFT JOIN recibo_pagamentos p ON p.recibo_id = r.id
-         GROUP BY r.id
+         LEFT JOIN (
+           SELECT recibo_id, SUM(valor) AS valor_pago, COUNT(*) AS pagamentos_count
+           FROM recibo_pagamentos
+           GROUP BY recibo_id
+         ) payment_totals ON payment_totals.recibo_id = r.id
          ORDER BY r.criado_em DESC, r.id DESC`,
       )
       .all() as ReceiptSummary[];
@@ -30,7 +39,19 @@ export class ReceiptRepository {
     const db = this.getDb();
     const receipt = db
       .prepare(
-        `SELECT r.*, c.nome AS cliente_nome, c.cpf AS cliente_cpf,
+        `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, c.cpf AS cliente_cpf,
+                r.descricao, r.valor_total,
+                COALESCE(
+                  (SELECT SUM(p.valor) FROM recibo_pagamentos p WHERE p.recibo_id = r.id),
+                  r.valor_pago
+                ) AS valor_pago,
+                CASE WHEN COALESCE(
+                       (SELECT SUM(p.valor) FROM recibo_pagamentos p WHERE p.recibo_id = r.id),
+                       r.valor_pago
+                     ) >= r.valor_total
+                     THEN 'QUITADO' ELSE 'PENDENTE' END AS status_pagamento,
+                r.status_assinatura, r.assinatura_cliente_path, r.assinado_em,
+                r.criado_em, r.pdf_path,
                 c.telefone AS cliente_telefone, c.endereco AS cliente_endereco
          FROM recibos r
          JOIN clientes c ON c.id = r.cliente_id

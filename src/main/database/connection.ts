@@ -87,7 +87,30 @@ export function openDatabase(filePath: string): Database.Database {
   if (receiptColumns.some((column) => column.name === "token_assinatura")) {
     removeOnlineSignatureToken(db);
   }
+  reconcileReceiptPayments(db);
   return db;
+}
+
+function reconcileReceiptPayments(db: Database.Database): void {
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE recibos
+       SET valor_pago = (
+             SELECT SUM(p.valor)
+             FROM recibo_pagamentos p
+             WHERE p.recibo_id = recibos.id
+           ),
+           pdf_path = NULL
+       WHERE EXISTS (
+         SELECT 1 FROM recibo_pagamentos p WHERE p.recibo_id = recibos.id
+       )
+       AND valor_pago <> (
+         SELECT SUM(p.valor)
+         FROM recibo_pagamentos p
+         WHERE p.recibo_id = recibos.id
+       )`,
+    ).run();
+  })();
 }
 
 function removeOnlineSignatureToken(db: Database.Database): void {
