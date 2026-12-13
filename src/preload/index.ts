@@ -30,6 +30,7 @@ const api: DpayApi = {
   getLastBackup: () => ipcRenderer.invoke("backup:last-exported"),
   restoreBackup: () => ipcRenderer.invoke("backup:restore"),
   setWhatsAppPanelBounds: (bounds) => ipcRenderer.invoke("whatsapp:set-panel-bounds", bounds),
+  openWhatsAppChat: (phone) => ipcRenderer.invoke("whatsapp:open-chat", phone),
   openWhatsAppExternal: () => ipcRenderer.invoke("whatsapp:open-external"),
   onWhatsAppError: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, message: string) => listener(message);

@@ -22,6 +22,7 @@ type ManualUpdateFeedback = {
   message: string;
 } | null;
 type ActionToastState = ActionToastDetail & { id: number };
+type WhatsAppChatRequest = { phone: string; sequence: number };
 
 export default function App() {
   const [section, setSection] = useState<Section>("clients");
@@ -37,9 +38,11 @@ export default function App() {
   const [manualChecking, setManualChecking] = useState(false);
   const [manualUpdateFeedback, setManualUpdateFeedback] = useState<ManualUpdateFeedback>(null);
   const [actionToast, setActionToast] = useState<ActionToastState | null>(null);
+  const [whatsAppChatRequest, setWhatsAppChatRequest] = useState<WhatsAppChatRequest | null>(null);
   const [pdfActionBusy, setPdfActionBusy] = useState(false);
   const manualCheckingRef = useRef(false);
   const toastSequence = useRef(0);
+  const whatsAppRequestSequence = useRef(0);
   const toastTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -255,6 +258,10 @@ export default function App() {
           {section === "clients" && (
             <ClientsPage
               onCreateReceipt={startReceipt}
+              onOpenWhatsApp={(phone) => setWhatsAppChatRequest({
+                phone,
+                sequence: ++whatsAppRequestSequence.current,
+              })}
               onOpenReport={(customer) => openCustomerReport(customer.id)}
               onCountChange={setCustomerCount}
             />
@@ -383,7 +390,7 @@ export default function App() {
           }}
         />
       )}
-      <WhatsAppPanel />
+      <WhatsAppPanel chatRequest={whatsAppChatRequest} />
     </div>
   );
 }

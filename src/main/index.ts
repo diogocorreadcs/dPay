@@ -36,6 +36,8 @@ let mainWindow: BrowserWindow | null = null;
 let whatsAppView: WebContentsView | null = null;
 let whatsAppViewAttached = false;
 const whatsAppUrl = "https://web.whatsapp.com";
+const whatsAppUserAgent =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 const paths = createAppPaths(app.getPath("appData"));
 let database = openDatabase(paths.database);
 const companyRepository = new CompanyRepository(() => database);
@@ -166,6 +168,15 @@ function registerHandlers(): void {
     if (!isPanelBounds(bounds)) throw new Error("A posição do painel do WhatsApp é inválida.");
     showWhatsAppView(bounds);
   });
+  ipcMain.handle("whatsapp:open-chat", async (event, phone: unknown) => {
+    assertTrustedRenderer(event.sender);
+    const validPhone = validateWhatsAppPhone(phone);
+    const chatUrl = new URL("/send", whatsAppUrl);
+    chatUrl.searchParams.set("phone", validPhone);
+    const isNewView = !whatsAppView || whatsAppView.webContents.isDestroyed();
+    const view = ensureWhatsAppView(isNewView ? chatUrl.href : whatsAppUrl);
+    if (!isNewView) await loadWhatsAppUrl(view, chatUrl.href);
+  });
   ipcMain.handle("whatsapp:open-external", async (event) => {
     assertTrustedRenderer(event.sender);
     await shell.openExternal(whatsAppUrl);
@@ -201,49 +212,9 @@ function showWhatsAppView(
   requested: { x: number; y: number; width: number; height: number },
 ): void {
   if (!mainWindow || mainWindow.isDestroyed()) throw new Error("A janela do aplicativo não está disponível.");
-  if (!whatsAppView || whatsAppView.webContents.isDestroyed()) {
-    const whatsAppSession = session.fromPartition("persist:dpay-whatsapp");
-    whatsAppSession.setPermissionRequestHandler((_contents, _permission, callback) => {
-      callback(false);
-    });
-    whatsAppSession.setPermissionCheckHandler(() => false);
-    whatsAppView = new WebContentsView({
-      webPreferences: {
-        partition: "persist:dpay-whatsapp",
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-        webSecurity: true,
-      },
-    });
-    whatsAppView.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    whatsAppView.webContents.on("will-attach-webview", (event) => event.preventDefault());
-    const restrictNavigation = (event: Electron.Event, url: string) => {
-      if (!isWhatsAppUrl(url)) event.preventDefault();
-    };
-    whatsAppView.webContents.on("will-navigate", restrictNavigation);
-    whatsAppView.webContents.on("will-redirect", restrictNavigation);
-    whatsAppView.webContents.on("will-frame-navigate", (details) => {
-      if (!isWhatsAppUrl(details.url)) details.preventDefault();
-    });
-    whatsAppView.webContents.on("did-fail-load", (_event, errorCode, _description, _url, isMainFrame) => {
-      if (isMainFrame && errorCode !== -3) {
-        mainWindow?.webContents.send(
-          "whatsapp:error",
-          "O WhatsApp Web não carregou. Verifique a conexão e tente novamente ou abra no navegador.",
-        );
-      }
-    });
-    void whatsAppView.webContents.loadURL(whatsAppUrl).catch(() => {
-      mainWindow?.webContents.send(
-        "whatsapp:error",
-        "O WhatsApp Web não carregou. Verifique a conexão e tente novamente ou abra no navegador.",
-      );
-    });
-  }
-
+  const view = ensureWhatsAppView();
   if (!whatsAppViewAttached) {
-    mainWindow.contentView.addChildView(whatsAppView);
+    mainWindow.contentView.addChildView(view);
     whatsAppViewAttached = true;
   }
   const content = mainWindow.getContentBounds();
@@ -251,7 +222,63 @@ function showWhatsAppView(
   const height = Math.min(900, Math.max(250, Math.round(requested.height)), content.height);
   const x = Math.max(0, Math.min(Math.round(requested.x), content.width - width));
   const y = Math.max(0, Math.min(Math.round(requested.y), content.height - height));
-  whatsAppView.setBounds({ x, y, width, height });
+  view.setBounds({ x, y, width, height });
+}
+
+function ensureWhatsAppView(initialUrl = whatsAppUrl): WebContentsView {
+  if (whatsAppView && !whatsAppView.webContents.isDestroyed()) return whatsAppView;
+
+  const whatsAppSession = session.fromPartition("persist:dpay-whatsapp");
+  whatsAppSession.setUserAgent(whatsAppUserAgent);
+  whatsAppSession.setPermissionRequestHandler((_contents, _permission, callback) => {
+    callback(false);
+  });
+  whatsAppSession.setPermissionCheckHandler(() => false);
+  const view = new WebContentsView({
+    webPreferences: {
+      partition: "persist:dpay-whatsapp",
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+  view.webContents.setUserAgent(whatsAppUserAgent);
+  view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  view.webContents.on("will-attach-webview", (event) => event.preventDefault());
+  const restrictNavigation = (event: Electron.Event, url: string) => {
+    if (!isWhatsAppUrl(url)) event.preventDefault();
+  };
+  view.webContents.on("will-navigate", restrictNavigation);
+  view.webContents.on("will-redirect", restrictNavigation);
+  view.webContents.on("will-frame-navigate", (details) => {
+    if (!isWhatsAppUrl(details.url)) details.preventDefault();
+  });
+  view.webContents.on("did-fail-load", (_event, errorCode, _description, _url, isMainFrame) => {
+    if (isMainFrame && errorCode !== -3) notifyWhatsAppLoadError();
+  });
+  whatsAppView = view;
+  void loadWhatsAppUrl(view, initialUrl).catch(() => undefined);
+  return view;
+}
+
+async function loadWhatsAppUrl(view: WebContentsView, url: string): Promise<void> {
+  if (!isWhatsAppUrl(url)) throw new Error("O endereço do WhatsApp não é permitido.");
+  try {
+    await view.webContents.loadURL(url);
+  } catch {
+    notifyWhatsAppLoadError();
+    throw new Error(
+      "O WhatsApp Web não carregou. Verifique a conexão e tente novamente ou abra no navegador.",
+    );
+  }
+}
+
+function notifyWhatsAppLoadError(): void {
+  mainWindow?.webContents.send(
+    "whatsapp:error",
+    "O WhatsApp Web não carregou. Verifique a conexão e tente novamente ou abra no navegador.",
+  );
 }
 
 function hideWhatsAppView(): void {
@@ -272,6 +299,13 @@ function isWhatsAppUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+function validateWhatsAppPhone(value: unknown): string {
+  if (typeof value !== "string" || !/^55\d{10,11}$/.test(value)) {
+    throw new Error("O telefone do WhatsApp é inválido.");
+  }
+  return value;
 }
 
 function validateCalendarYear(year: number): void {

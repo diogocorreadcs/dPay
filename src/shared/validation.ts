@@ -2,6 +2,15 @@ export function digitsOnly(value: string): string {
   return value.replace(/\D/g, "");
 }
 
+export function toWhatsAppPhoneNumber(value: string): string | null {
+  let digits = digitsOnly(value);
+  if (digits.startsWith("00")) digits = digits.slice(2);
+
+  if (/^55\d{10,11}$/.test(digits)) return digits;
+  if (/^\d{10,11}$/.test(digits)) return `55${digits}`;
+  return null;
+}
+
 export function maskCnpj(value: string): string {
   const digits = digitsOnly(value).slice(0, 14);
   return digits

@@ -23,6 +23,7 @@ const { CustomerReportRepository } = require("../src/main/repositories/customerR
 const { ReceiptRepository } = require("../src/main/repositories/receiptRepository.ts");
 const { readLastBackupExport, writeLastBackupExport } = require("../src/main/services/backupMetadata.ts");
 const { nextInstallment, updateInstallmentDescription } = require("../src/shared/transportDescription.ts");
+const { toWhatsAppPhoneNumber } = require("../src/shared/validation.ts");
 
 function withDatabase(run) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "dpay-regression-"));
@@ -206,4 +207,11 @@ test("last backup timestamp persists and can be read after restart", () => {
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("WhatsApp phone is normalized to a Brazilian number with country code", () => {
+  assert.equal(toWhatsAppPhoneNumber("(11) 98765-4321"), "5511987654321");
+  assert.equal(toWhatsAppPhoneNumber("+55 (11) 98765-4321"), "5511987654321");
+  assert.equal(toWhatsAppPhoneNumber("0055 55 9876-5432"), "555598765432");
+  assert.equal(toWhatsAppPhoneNumber("telefone indisponível"), null);
 });

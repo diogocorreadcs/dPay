@@ -2,17 +2,24 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { Customer, CustomerInput } from "../../shared/types";
 import { formatCurrency } from "../../shared/money";
-import { formatCpf, maskCpf, maskPhone } from "../../shared/validation";
+import {
+  formatCpf,
+  maskCpf,
+  maskPhone,
+  toWhatsAppPhoneNumber,
+} from "../../shared/validation";
 import { showActionToast } from "../actionToast";
 
 const emptyCustomer: CustomerInput = { nome: "", cpf: "", telefone: "", endereco: "" };
 
 export default function ClientsPage({
   onCreateReceipt,
+  onOpenWhatsApp,
   onOpenReport,
   onCountChange,
 }: {
   onCreateReceipt: (customer: Customer) => void;
+  onOpenWhatsApp: (phone: string) => void;
   onOpenReport: (customer: Customer) => void;
   onCountChange: (count: number) => void;
 }) {
@@ -179,8 +186,10 @@ export default function ClientsPage({
             <h2>{search ? "Nenhum resultado" : "Sua lista começa aqui"}</h2>
             <p>{search ? "Tente outro nome, telefone ou endereço." : "Cadastre o primeiro cliente para começar."}</p>
           </div>
-        ) : customers.map((customer) => (
-          <article className="customer-row" key={customer.id}>
+        ) : customers.map((customer) => {
+          const whatsappPhone = toWhatsAppPhoneNumber(customer.telefone);
+          return (
+            <article className="customer-row" key={customer.id}>
             <div className="customer-details">
               <h2>{customer.nome}</h2>
               <p>
@@ -202,6 +211,15 @@ export default function ClientsPage({
               <button className="button primary receipt-button" onClick={() => onCreateReceipt(customer)}>
                 Criar recibo
               </button>
+              <button
+                className="button secondary compact"
+                type="button"
+                disabled={!whatsappPhone}
+                title={whatsappPhone ? "Abrir conversa no WhatsApp Web" : "Cadastre um telefone válido para o Brasil"}
+                onClick={() => whatsappPhone && onOpenWhatsApp(whatsappPhone)}
+              >
+                WhatsApp
+              </button>
               <button className="button secondary compact" onClick={() => onOpenReport(customer)}>
                 Relatório
               </button>
@@ -221,8 +239,9 @@ export default function ClientsPage({
                 Excluir
               </button>
             </div>
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </div>
     </section>
   );

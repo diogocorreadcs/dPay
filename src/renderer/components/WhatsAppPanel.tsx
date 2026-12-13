@@ -3,16 +3,30 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 
 type PanelMode = "floating" | "split";
 type PanelBox = { x: number; y: number; width: number; height: number };
+type ResizeDirection = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 type PointerAction =
   | { kind: "move"; pointerX: number; pointerY: number; box: PanelBox }
-  | { kind: "resize"; pointerX: number; pointerY: number; box: PanelBox };
+  | {
+      kind: "resize";
+      direction: ResizeDirection;
+      split: boolean;
+      pointerX: number;
+      pointerY: number;
+      box: PanelBox;
+    };
 
 const minimumWidth = 300;
 const minimumHeight = 250;
 const maximumWidth = 760;
 const maximumHeight = 900;
+const headerHeight = 58;
+const resizeDirections: ResizeDirection[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 
-export default function WhatsAppPanel() {
+export default function WhatsAppPanel({
+  chatRequest,
+}: {
+  chatRequest: { phone: string; sequence: number } | null;
+}) {
   const [visible, setVisible] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [mode, setMode] = useState<PanelMode>("floating");
@@ -22,6 +36,7 @@ export default function WhatsAppPanel() {
     width: 428,
     height: 560,
   }));
+  const floatingBox = useRef<PanelBox>(box);
   const [error, setError] = useState("");
   const contentRef = useRef<HTMLDivElement>(null);
   const pointerAction = useRef<PointerAction | null>(null);
@@ -48,6 +63,7 @@ export default function WhatsAppPanel() {
   useEffect(() => {
     const unsubscribe = window.dpay.onWhatsAppError(setError);
     function resizePanel() {
+      floatingBox.current = clampBox(floatingBox.current);
       setBox((current) => clampBox(current));
     }
     window.addEventListener("resize", resizePanel);
@@ -64,13 +80,11 @@ export default function WhatsAppPanel() {
       if (!action) return;
       const dx = event.clientX - action.pointerX;
       const dy = event.clientY - action.pointerY;
-      setBox(action.kind === "move"
+      const nextBox = action.kind === "move"
         ? clampBox({ ...action.box, x: action.box.x + dx, y: action.box.y + dy })
-        : clampBox({
-            ...action.box,
-            width: action.box.width + dx,
-            height: action.box.height + dy,
-          }));
+        : resizePanelBox(action.box, action.direction, dx, dy, action.split);
+      setBox(nextBox);
+      if (action.kind === "move" || !action.split) floatingBox.current = nextBox;
     }
     function endPointer() {
       pointerAction.current = null;
@@ -85,6 +99,15 @@ export default function WhatsAppPanel() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!chatRequest) return;
+    setVisible(true);
+    setCollapsed(false);
+    setError("");
+    void window.dpay.openWhatsAppChat(chatRequest.phone)
+      .catch((cause: unknown) => setError(errorMessage(cause)));
+  }, [chatRequest]);
+
   function startMove(event: ReactPointerEvent<HTMLDivElement>) {
     if (mode !== "floating" || event.button !== 0) return;
     if ((event.target as HTMLElement).closest("button")) return;
@@ -97,12 +120,17 @@ export default function WhatsAppPanel() {
     };
   }
 
-  function startResize(event: ReactPointerEvent<HTMLButtonElement>) {
+  function startResize(
+    event: ReactPointerEvent<HTMLButtonElement>,
+    direction: ResizeDirection,
+  ) {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
     pointerAction.current = {
       kind: "resize",
+      direction,
+      split: mode === "split",
       pointerX: event.clientX,
       pointerY: event.clientY,
       box,
@@ -136,8 +164,25 @@ export default function WhatsAppPanel() {
     );
   }
 
+  function toggleMode() {
+    if (mode === "floating") {
+      const savedFloatingBox = clampBox(box);
+      floatingBox.current = savedFloatingBox;
+      setBox(clampBox({
+        ...savedFloatingBox,
+        x: window.innerWidth - savedFloatingBox.width,
+        y: headerHeight,
+        height: Math.max(minimumHeight, window.innerHeight - headerHeight),
+      }));
+      setMode("split");
+    } else {
+      setBox(clampBox(floatingBox.current));
+      setMode("floating");
+    }
+  }
+
   const panelStyle = mode === "split"
-    ? { right: 0, top: 58, width: 380, height: "calc(100vh - 58px)" }
+    ? { right: 0, top: box.y, width: box.width, height: collapsed ? 88 : box.height }
     : { left: box.x, top: box.y, width: box.width, height: collapsed ? 52 : box.height };
 
   return (
@@ -152,11 +197,11 @@ export default function WhatsAppPanel() {
           <small>Serviço externo · requer internet</small>
         </div>
         <div className="whatsapp-panel-actions">
-          <button type="button" onClick={() => setMode(mode === "floating" ? "split" : "floating")}>
-            {mode === "floating" ? "Guia lateral" : "Janela flutuante"}
+          <button type="button" onClick={toggleMode}>
+            {mode === "floating" ? "Lateral" : "Flutuar"}
           </button>
           <button type="button" onClick={() => void openExternal()} aria-label="Abrir no navegador externo">
-            Navegador
+            Abrir
           </button>
           <button
             type="button"
@@ -171,28 +216,66 @@ export default function WhatsAppPanel() {
         </div>
       </div>
       {!collapsed && <div className="whatsapp-web-content" ref={contentRef} />}
-      {mode === "floating" && !collapsed && (
+      {!collapsed && resizeDirections.map((direction) => (
         <button
-          className="whatsapp-resize-handle"
+          key={direction}
+          className={`whatsapp-resize-handle ${direction}`}
           type="button"
-          onPointerDown={startResize}
-          aria-label="Redimensionar painel do WhatsApp"
+          onPointerDown={(event) => startResize(event, direction)}
+          aria-label={`Redimensionar painel do WhatsApp pela borda ${direction}`}
         />
-      )}
+      ))}
       {error && <p className="whatsapp-panel-error" role="alert">{error}</p>}
     </aside>
   );
 }
 
 function clampBox(box: PanelBox): PanelBox {
-  const width = Math.min(maximumWidth, Math.max(minimumWidth, box.width), window.innerWidth - 12);
-  const height = Math.min(maximumHeight, Math.max(minimumHeight, box.height), window.innerHeight - 12);
+  const y = Math.max(0, Math.min(box.y, window.innerHeight - minimumHeight));
+  const height = Math.min(
+    maximumHeight,
+    Math.max(minimumHeight, box.height),
+    window.innerHeight - y,
+  );
+  const width = Math.min(maximumWidth, Math.max(minimumWidth, box.width), window.innerWidth);
   return {
     x: Math.max(0, Math.min(box.x, window.innerWidth - width)),
-    y: Math.max(0, Math.min(box.y, window.innerHeight - height)),
+    y,
     width,
     height,
   };
+}
+
+function resizePanelBox(
+  origin: PanelBox,
+  direction: ResizeDirection,
+  dx: number,
+  dy: number,
+  split: boolean,
+): PanelBox {
+  let { x, y, width, height } = origin;
+  const right = split ? window.innerWidth : x + width;
+  const bottom = y + height;
+  if (direction.includes("w")) {
+    if (split) width = right - (x + dx);
+    else {
+      x += dx;
+      width -= dx;
+    }
+  }
+  if (direction.includes("e")) width += dx;
+  if (direction.includes("n")) {
+    y += dy;
+    height -= dy;
+  }
+  if (direction.includes("s")) height += dy;
+
+  width = Math.min(maximumWidth, Math.max(minimumWidth, width));
+  height = Math.min(maximumHeight, Math.max(minimumHeight, height));
+  if (direction.includes("w") && !split) x = origin.x + origin.width - width;
+  if (direction.includes("n")) y = bottom - height;
+  if (split) x = window.innerWidth - width;
+  return clampBox({ x, y, width, height });
 }
 
 function errorMessage(cause: unknown): string {
