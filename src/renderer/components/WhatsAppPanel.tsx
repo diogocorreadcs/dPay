@@ -36,7 +36,7 @@ export default function WhatsAppPanel({
     width: 428,
     height: 560,
   }));
-  const floatingBox = useRef<PanelBox>(box);
+  const [floatingBox, setFloatingBox] = useState(box);
   const [error, setError] = useState("");
   const contentRef = useRef<HTMLDivElement>(null);
   const pointerAction = useRef<PointerAction | null>(null);
@@ -58,12 +58,12 @@ export default function WhatsAppPanel({
       }).catch((cause: unknown) => setError(errorMessage(cause)));
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [visible, collapsed, mode, box]);
+  }, [visible, collapsed, mode, box, floatingBox]);
 
   useEffect(() => {
     const unsubscribe = window.dpay.onWhatsAppError(setError);
     function resizePanel() {
-      floatingBox.current = clampBox(floatingBox.current);
+      setFloatingBox((current) => clampBox(current));
       setBox((current) => clampBox(current));
     }
     window.addEventListener("resize", resizePanel);
@@ -84,7 +84,7 @@ export default function WhatsAppPanel({
         ? clampBox({ ...action.box, x: action.box.x + dx, y: action.box.y + dy })
         : resizePanelBox(action.box, action.direction, dx, dy, action.split);
       setBox(nextBox);
-      if (action.kind === "move" || !action.split) floatingBox.current = nextBox;
+      if (action.kind === "move" || !action.split) setFloatingBox(nextBox);
     }
     function endPointer() {
       pointerAction.current = null;
@@ -116,7 +116,7 @@ export default function WhatsAppPanel({
       kind: "move",
       pointerX: event.clientX,
       pointerY: event.clientY,
-      box,
+      box: floatingBox,
     };
   }
 
@@ -133,7 +133,7 @@ export default function WhatsAppPanel({
       split: mode === "split",
       pointerX: event.clientX,
       pointerY: event.clientY,
-      box,
+      box: mode === "split" ? box : floatingBox,
     };
   }
 
@@ -166,8 +166,8 @@ export default function WhatsAppPanel({
 
   function toggleMode() {
     if (mode === "floating") {
-      const savedFloatingBox = clampBox(box);
-      floatingBox.current = savedFloatingBox;
+      const savedFloatingBox = clampBox(floatingBox);
+      setFloatingBox(savedFloatingBox);
       setBox(clampBox({
         ...savedFloatingBox,
         x: window.innerWidth - savedFloatingBox.width,
@@ -176,14 +176,18 @@ export default function WhatsAppPanel({
       }));
       setMode("split");
     } else {
-      setBox(clampBox(floatingBox.current));
+      const restoredBox = clampBox(floatingBox);
+      setFloatingBox(restoredBox);
+      setBox(restoredBox);
+      setCollapsed(false);
       setMode("floating");
     }
   }
 
+  const displayedBox = mode === "split" ? box : floatingBox;
   const panelStyle = mode === "split"
-    ? { right: 0, top: box.y, width: box.width, height: collapsed ? 88 : box.height }
-    : { left: box.x, top: box.y, width: box.width, height: collapsed ? 52 : box.height };
+    ? { right: 0, top: displayedBox.y, width: displayedBox.width, height: collapsed ? 88 : displayedBox.height }
+    : { left: displayedBox.x, top: displayedBox.y, width: displayedBox.width, height: collapsed ? 52 : displayedBox.height };
 
   return (
     <aside
