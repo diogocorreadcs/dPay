@@ -19,8 +19,22 @@ const minimumWidth = 300;
 const minimumHeight = 250;
 const maximumWidth = 760;
 const maximumHeight = 900;
+const defaultFloatingWidth = 428;
+const defaultFloatingHeight = 560;
+const maxFloatingHeight = 680;
 const headerHeight = 58;
 const resizeDirections: ResizeDirection[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
+
+function createDefaultFloatingBox(): PanelBox {
+  const width = Math.min(maximumWidth, Math.max(minimumWidth, defaultFloatingWidth));
+  const height = Math.min(maximumHeight, Math.max(minimumHeight, defaultFloatingHeight));
+  return clampBox({
+    x: Math.max(12, window.innerWidth - width - 24),
+    y: Math.max(headerHeight + 8, window.innerHeight - height - 24),
+    width,
+    height,
+  });
+}
 
 export default function WhatsAppPanel({
   chatRequest,
@@ -30,13 +44,13 @@ export default function WhatsAppPanel({
   const [visible, setVisible] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [mode, setMode] = useState<PanelMode>("floating");
-  const [box, setBox] = useState<PanelBox>(() => ({
-    x: Math.max(12, window.innerWidth - 452),
-    y: Math.max(12, window.innerHeight - 592),
-    width: 428,
-    height: 560,
+  const [floatingBox, setFloatingBox] = useState<PanelBox>(() => createDefaultFloatingBox());
+  const [splitBox, setSplitBox] = useState<PanelBox>(() => ({
+    x: Math.max(0, window.innerWidth - defaultFloatingWidth),
+    y: headerHeight,
+    width: defaultFloatingWidth,
+    height: Math.max(minimumHeight, window.innerHeight - headerHeight),
   }));
-  const [floatingBox, setFloatingBox] = useState(box);
   const [error, setError] = useState("");
   const contentRef = useRef<HTMLDivElement>(null);
   const pointerAction = useRef<PointerAction | null>(null);
@@ -51,24 +65,28 @@ export default function WhatsAppPanel({
       const bounds = contentRef.current?.getBoundingClientRect();
       if (!bounds) return;
       void window.dpay.setWhatsAppPanelBounds({
-        x: bounds.x,
-        y: bounds.y,
-        width: bounds.width,
-        height: bounds.height,
+        x: Math.round(bounds.x),
+        y: Math.round(bounds.y),
+        width: Math.max(0, Math.round(bounds.width)),
+        height: Math.max(0, Math.round(bounds.height)),
       }).catch((cause: unknown) => setError(errorMessage(cause)));
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [visible, collapsed, mode, box, floatingBox]);
+  }, [visible, collapsed, mode, floatingBox, splitBox]);
 
   useEffect(() => {
     const unsubscribe = window.dpay.onWhatsAppError(setError);
-    function resizePanel() {
-      setFloatingBox((current) => clampBox(current));
-      setBox((current) => clampBox(current));
+    function resizeWindow() {
+      setFloatingBox((current) => clampFloatingBox(current));
+      setSplitBox((current) => ({
+        ...clampBox(current),
+        y: headerHeight,
+        height: Math.max(minimumHeight, window.innerHeight - headerHeight),
+      }));
     }
-    window.addEventListener("resize", resizePanel);
+    window.addEventListener("resize", resizeWindow);
     return () => {
-      window.removeEventListener("resize", resizePanel);
+      window.removeEventListener("resize", resizeWindow);
       void window.dpay.setWhatsAppPanelBounds(null);
       unsubscribe();
     };
@@ -80,15 +98,33 @@ export default function WhatsAppPanel({
       if (!action) return;
       const dx = event.clientX - action.pointerX;
       const dy = event.clientY - action.pointerY;
-      const nextBox = action.kind === "move"
-        ? clampBox({ ...action.box, x: action.box.x + dx, y: action.box.y + dy })
-        : resizePanelBox(action.box, action.direction, dx, dy, action.split);
-      setBox(nextBox);
-      if (action.kind === "move" || !action.split) setFloatingBox(nextBox);
+
+      if (action.kind === "move") {
+        const nextFloating = clampBox({
+          ...action.box,
+          x: action.box.x + dx,
+          y: action.box.y + dy,
+        });
+        setFloatingBox(nextFloating);
+        return;
+      }
+
+      const nextBox = resizePanelBox(action.box, action.direction, dx, dy, action.split);
+      if (action.split) {
+        setSplitBox({
+          ...nextBox,
+          y: headerHeight,
+          height: Math.max(minimumHeight, window.innerHeight - headerHeight),
+        });
+      } else {
+        setFloatingBox(nextBox);
+      }
     }
+
     function endPointer() {
       pointerAction.current = null;
     }
+
     window.addEventListener("pointermove", movePointer);
     window.addEventListener("pointerup", endPointer);
     window.addEventListener("pointercancel", endPointer);
@@ -133,7 +169,7 @@ export default function WhatsAppPanel({
       split: mode === "split",
       pointerX: event.clientX,
       pointerY: event.clientY,
-      box: mode === "split" ? box : floatingBox,
+      box: mode === "split" ? splitBox : floatingBox,
     };
   }
 
@@ -143,6 +179,29 @@ export default function WhatsAppPanel({
       await window.dpay.openWhatsAppExternal();
     } catch (cause) {
       setError(errorMessage(cause));
+    }
+  }
+
+  function toggleMode() {
+    if (mode === "floating") {
+      const savedFloatingBox = clampFloatingBox(floatingBox);
+      setFloatingBox(savedFloatingBox);
+      setSplitBox({
+        ...savedFloatingBox,
+        x: Math.max(0, window.innerWidth - savedFloatingBox.width),
+        y: headerHeight,
+        height: Math.max(minimumHeight, window.innerHeight - headerHeight),
+      });
+      setMode("split");
+    } else {
+      const restoredBox = clampFloatingBox({
+        ...floatingBox,
+        width: floatingBox.width || defaultFloatingWidth,
+        height: floatingBox.height || defaultFloatingHeight,
+      });
+      setFloatingBox(restoredBox);
+      setCollapsed(false);
+      setMode("floating");
     }
   }
 
@@ -164,30 +223,22 @@ export default function WhatsAppPanel({
     );
   }
 
-  function toggleMode() {
-    if (mode === "floating") {
-      const savedFloatingBox = clampBox(floatingBox);
-      setFloatingBox(savedFloatingBox);
-      setBox(clampBox({
-        ...savedFloatingBox,
-        x: window.innerWidth - savedFloatingBox.width,
-        y: headerHeight,
-        height: Math.max(minimumHeight, window.innerHeight - headerHeight),
-      }));
-      setMode("split");
-    } else {
-      const restoredBox = clampBox(floatingBox);
-      setFloatingBox(restoredBox);
-      setBox(restoredBox);
-      setCollapsed(false);
-      setMode("floating");
-    }
-  }
-
-  const displayedBox = mode === "split" ? box : floatingBox;
+  const activeBox = mode === "split" ? splitBox : floatingBox;
   const panelStyle = mode === "split"
-    ? { right: 0, top: displayedBox.y, width: displayedBox.width, height: collapsed ? 88 : displayedBox.height }
-    : { left: displayedBox.x, top: displayedBox.y, width: displayedBox.width, height: collapsed ? 52 : displayedBox.height };
+    ? {
+        left: "auto",
+        right: 0,
+        top: headerHeight,
+        width: activeBox.width,
+        height: collapsed ? 88 : Math.max(minimumHeight, window.innerHeight - headerHeight),
+      }
+    : {
+        left: activeBox.x,
+        right: "auto",
+        top: activeBox.y,
+        width: activeBox.width,
+        height: collapsed ? 52 : activeBox.height,
+      };
 
   return (
     <aside
@@ -250,6 +301,22 @@ function clampBox(box: PanelBox): PanelBox {
   };
 }
 
+function clampFloatingBox(box: PanelBox): PanelBox {
+  const width = Math.min(maximumWidth, Math.max(minimumWidth, box.width), window.innerWidth);
+  const height = Math.min(
+    maxFloatingHeight,
+    Math.max(minimumHeight, box.height),
+    Math.max(minimumHeight, window.innerHeight - headerHeight - 12),
+  );
+  const y = Math.max(headerHeight, Math.min(box.y, window.innerHeight - height - 8));
+  return {
+    x: Math.max(0, Math.min(box.x, window.innerWidth - width)),
+    y,
+    width,
+    height,
+  };
+}
+
 function resizePanelBox(
   origin: PanelBox,
   direction: ResizeDirection,
@@ -260,6 +327,7 @@ function resizePanelBox(
   let { x, y, width, height } = origin;
   const right = split ? window.innerWidth : x + width;
   const bottom = y + height;
+
   if (direction.includes("w")) {
     if (split) width = right - (x + dx);
     else {
@@ -276,9 +344,11 @@ function resizePanelBox(
 
   width = Math.min(maximumWidth, Math.max(minimumWidth, width));
   height = Math.min(maximumHeight, Math.max(minimumHeight, height));
+
   if (direction.includes("w") && !split) x = origin.x + origin.width - width;
   if (direction.includes("n")) y = bottom - height;
   if (split) x = window.innerWidth - width;
+
   return clampBox({ x, y, width, height });
 }
 
