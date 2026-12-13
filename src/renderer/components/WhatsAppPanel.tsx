@@ -72,7 +72,15 @@ export default function WhatsAppPanel({
       }).catch((cause: unknown) => setError(errorMessage(cause)));
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [visible, collapsed, mode, floatingBox, splitBox]);
+  }, [visible, collapsed, mode, floatingBox, splitBox, error]);
+
+  useEffect(() => {
+    // A view nativa cobre o DOM: toasts do canto direito são deslocados para fora do painel lateral.
+    const splitOpen = visible && mode === "split";
+    document.body.classList.toggle("whatsapp-split-open", splitOpen);
+    document.body.style.setProperty("--whatsapp-split-width", `${splitBox.width}px`);
+    return () => document.body.classList.remove("whatsapp-split-open");
+  }, [visible, mode, splitBox.width]);
 
   useEffect(() => {
     const unsubscribe = window.dpay.onWhatsAppError(setError);
@@ -87,7 +95,7 @@ export default function WhatsAppPanel({
     window.addEventListener("resize", resizeWindow);
     return () => {
       window.removeEventListener("resize", resizeWindow);
-      void window.dpay.setWhatsAppPanelBounds(null);
+      void window.dpay.setWhatsAppPanelBounds(null).catch(() => undefined);
       unsubscribe();
     };
   }, []);
@@ -100,7 +108,7 @@ export default function WhatsAppPanel({
       const dy = event.clientY - action.pointerY;
 
       if (action.kind === "move") {
-        const nextFloating = clampBox({
+        const nextFloating = clampFloatingBox({
           ...action.box,
           x: action.box.x + dx,
           y: action.box.y + dy,
@@ -177,6 +185,15 @@ export default function WhatsAppPanel({
     setError("");
     try {
       await window.dpay.openWhatsAppExternal();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  }
+
+  async function retry() {
+    setError("");
+    try {
+      await window.dpay.reloadWhatsApp();
     } catch (cause) {
       setError(errorMessage(cause));
     }
@@ -265,11 +282,25 @@ export default function WhatsAppPanel({
           >
             {collapsed ? "Expandir" : "Recolher"}
           </button>
-          <button type="button" onClick={() => setVisible(false)} aria-label="Fechar painel">
+          <button
+            className="whatsapp-panel-close"
+            type="button"
+            onClick={() => setVisible(false)}
+            aria-label="Fechar painel"
+          >
             Fechar
           </button>
         </div>
       </div>
+      {error && (
+        <div className="whatsapp-panel-error" role="alert">
+          <p>{error}</p>
+          <div className="whatsapp-panel-error-actions">
+            <button type="button" onClick={() => void retry()}>Tentar novamente</button>
+            <button type="button" onClick={() => void openExternal()}>Abrir no navegador</button>
+          </div>
+        </div>
+      )}
       {!collapsed && <div className="whatsapp-web-content" ref={contentRef} />}
       {!collapsed && resizeDirections.map((direction) => (
         <button
@@ -280,7 +311,6 @@ export default function WhatsAppPanel({
           aria-label={`Redimensionar painel do WhatsApp pela borda ${direction}`}
         />
       ))}
-      {error && <p className="whatsapp-panel-error" role="alert">{error}</p>}
     </aside>
   );
 }
@@ -349,7 +379,7 @@ function resizePanelBox(
   if (direction.includes("n")) y = bottom - height;
   if (split) x = window.innerWidth - width;
 
-  return clampBox({ x, y, width, height });
+  return split ? clampBox({ x, y, width, height }) : clampFloatingBox({ x, y, width, height });
 }
 
 function errorMessage(cause: unknown): string {

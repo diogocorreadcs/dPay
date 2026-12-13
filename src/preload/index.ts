@@ -32,6 +32,7 @@ const api: DpayApi = {
   setWhatsAppPanelBounds: (bounds) => ipcRenderer.invoke("whatsapp:set-panel-bounds", bounds),
   openWhatsAppChat: (phone) => ipcRenderer.invoke("whatsapp:open-chat", phone),
   openWhatsAppExternal: () => ipcRenderer.invoke("whatsapp:open-external"),
+  reloadWhatsApp: () => ipcRenderer.invoke("whatsapp:reload"),
   onWhatsAppError: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, message: string) => listener(message);
     ipcRenderer.on("whatsapp:error", handler);

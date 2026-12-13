@@ -695,8 +695,8 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
   touch-action: none;
 }
 .whatsapp-panel-brand { display: grid; flex: 1 1 90px; min-width: 0; gap: 2px; }
-.whatsapp-panel-brand strong { font-size: 12px; }
-.whatsapp-panel-brand small { color: var(--muted); font-size: 9px; }
+.whatsapp-panel-brand strong { font-size: 13px; }
+.whatsapp-panel-brand small { color: var(--muted); font-size: 11px; }
 .whatsapp-panel-actions {
   display: flex;
   flex: 0 1 auto;
@@ -706,16 +706,18 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
   gap: 3px;
 }
 .whatsapp-panel-actions button {
-  min-height: 30px;
-  padding: 0 5px;
+  min-height: 36px;
+  padding: 0 8px;
   color: #244536;
   background: transparent;
   border: 0;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: 12px;
   white-space: nowrap;
+  transition: background-color 150ms ease-out;
 }
 .whatsapp-panel-actions button:hover { background: #E3F2EB; }
+.whatsapp-panel-actions .whatsapp-panel-close { margin-left: 6px; }
 .whatsapp-web-content { flex: 1; min-height: 0; background: #fff; }
 .whatsapp-panel.collapsed { height: auto !important; min-height: 52px; }
 .whatsapp-panel.split.collapsed { min-height: 80px; }
@@ -752,19 +754,38 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .whatsapp-resize-handle.nw { top: 0; left: 0; cursor: nwse-resize; }
 .whatsapp-resize-handle.se { right: 0; bottom: 0; cursor: nwse-resize; }
 .whatsapp-resize-handle.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+/* No fluxo, não sobreposto: a view nativa do WhatsApp cobriria qualquer elemento por cima dela. */
 .whatsapp-panel-error {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  left: 8px;
-  z-index: 2;
-  margin: 0;
-  padding: 8px 10px;
-  color: #7F1D1D;
+  flex: 0 0 auto;
+  display: grid;
+  gap: 8px;
+  padding: 10px 13px;
+  color: var(--danger);
   background: #FEE2E2;
+  border-bottom: 1px solid #E6A7A7;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.whatsapp-panel-error p { margin: 0; overflow-wrap: anywhere; }
+.whatsapp-panel-error-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.whatsapp-panel-error-actions button {
+  min-height: 36px;
+  padding: 0 12px;
+  color: var(--danger);
+  background: #fff;
   border: 1px solid #E6A7A7;
   border-radius: 4px;
-  font-size: 11px;
+  font: inherit;
+  transition: background-color 150ms ease-out;
+}
+.whatsapp-panel-error-actions button:hover { background: #FFF5F5; }
+body.whatsapp-split-open .action-toast {
+  right: calc(var(--whatsapp-split-width) + 16px);
+  width: min(520px, max(240px, calc(100vw - var(--whatsapp-split-width) - 32px)));
+}
+body.whatsapp-split-open .update-toast {
+  right: calc(var(--whatsapp-split-width) + 16px);
+  width: min(420px, max(240px, calc(100vw - var(--whatsapp-split-width) - 32px)));
 }
 
 @media (max-width: 900px) {
@@ -840,7 +861,8 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
-    transition-duration: .01ms !important;
+    /* none, não duração curta: transition-property padrão é all e faria a view nativa medir geometria antiga. */
+    transition: none !important;
   }
 }
 

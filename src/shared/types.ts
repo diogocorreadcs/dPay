@@ -259,6 +259,7 @@ export interface DpayApi {
   setWhatsAppPanelBounds(bounds: { x: number; y: number; width: number; height: number } | null): Promise<void>;
   openWhatsAppChat(phone: string): Promise<void>;
   openWhatsAppExternal(): Promise<void>;
+  reloadWhatsApp(): Promise<void>;
   onWhatsAppError(listener: (message: string) => void): () => void;
   checkForUpdates(): Promise<UpdateState>;
   downloadUpdate(): Promise<void>;

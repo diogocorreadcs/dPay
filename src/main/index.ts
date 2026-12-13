@@ -5,6 +5,7 @@ import {
   WebContentsView,
   clipboard,
   ipcMain,
+  Menu,
   session,
   shell,
 } from "electron";
@@ -181,6 +182,12 @@ function registerHandlers(): void {
     assertTrustedRenderer(event.sender);
     await shell.openExternal(whatsAppUrl);
   });
+  ipcMain.handle("whatsapp:reload", async (event) => {
+    assertTrustedRenderer(event.sender);
+    const isNewView = !whatsAppView || whatsAppView.webContents.isDestroyed();
+    const view = ensureWhatsAppView();
+    if (!isNewView) await loadWhatsAppUrl(view, whatsAppUrl);
+  });
   ipcMain.handle("backup:restore", async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (!window) throw new Error("A janela do aplicativo não está disponível.");
@@ -218,8 +225,9 @@ function showWhatsAppView(
     whatsAppViewAttached = true;
   }
   const content = mainWindow.getContentBounds();
-  const width = Math.min(760, Math.max(300, Math.round(requested.width)), content.width);
-  const height = Math.min(900, Math.max(250, Math.round(requested.height)), content.height);
+  // Sem mínimo: a view deve ocupar exatamente a área do DOM, senão vaza sobre o app.
+  const width = Math.min(760, Math.max(0, Math.round(requested.width)), content.width);
+  const height = Math.min(900, Math.max(0, Math.round(requested.height)), content.height);
   const x = Math.max(0, Math.min(Math.round(requested.x), content.width - width));
   const y = Math.max(0, Math.min(Math.round(requested.y), content.height - height));
   view.setBounds({ x, y, width, height });
@@ -379,6 +387,8 @@ function isTrustedAppUrl(value: string): boolean {
 }
 
 app.whenReady().then(() => {
+  // Sem menu padrão: remove atalhos de zoom (desalinham a WebContentsView), Recarregar e DevTools.
+  Menu.setApplicationMenu(null);
   registerHandlers();
   createWindow();
   updateService.start();
