@@ -85,7 +85,7 @@ export default function ReceiptEditorPage({
           })));
           if (receipt.status_assinatura === "ASSINADO" || receipt.empresa_assinou) {
             setIsSigned(true);
-            setError("Este recibo possui assinatura registrada e não pode ser alterado. Desmarque a assinatura na visualização para editar.");
+            setError("Este recibo possui assinatura registrada e não pode ser alterado. Volte à visualização e desmarque todas as assinaturas registradas para editar.");
           }
         } else {
           setCustomerId(initialCustomer ? String(initialCustomer.id) : "");

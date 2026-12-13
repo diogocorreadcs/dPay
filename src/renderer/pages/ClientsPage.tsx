@@ -21,6 +21,8 @@ export default function ClientsPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const customersWithReceipts = customers.filter((customer) => customer.recibos_count > 0).length;
+  const linkedReceiptCount = customers.reduce((sum, customer) => sum + customer.recibos_count, 0);
 
   async function loadCustomers(term = search) {
     setLoading(true);
@@ -79,16 +81,21 @@ export default function ClientsPage({
   }
 
   return (
-    <section>
-      <div className="page-heading">
+    <section className="clients-page">
+      <div className="page-heading clients-heading">
         <div>
           <div className="eyebrow">RELACIONAMENTO</div>
           <h1>Clientes</h1>
-          <p>Cadastre e encontre rapidamente quem recebe seus serviços.</p>
+          <p>Contatos, recibos e histórico de cada família.</p>
         </div>
         <button className="button primary" onClick={() => setForm({ ...emptyCustomer })}>
           Novo cliente
         </button>
+      </div>
+
+      <div className="client-overview" aria-label="Resumo dos clientes na lista">
+        <span><strong className="tabular">{customersWithReceipts}</strong> com recibos</span>
+        <span><strong className="tabular">{linkedReceiptCount}</strong> recibos vinculados</span>
       </div>
 
       <div className="list-toolbar">

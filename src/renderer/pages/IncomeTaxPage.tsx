@@ -71,7 +71,7 @@ export default function IncomeTaxPage() {
 
   return (
     <section className="income-tax-page">
-      <div className="page-heading">
+      <div className="page-heading income-tax-heading">
         <div>
           <div className="eyebrow">ORGANIZAÇÃO ANUAL</div>
           <h1>Declaração de Imposto de Renda</h1>

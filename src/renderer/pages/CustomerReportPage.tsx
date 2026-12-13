@@ -161,7 +161,7 @@ export default function CustomerReportPage({
         <div>
           <div className="eyebrow">ANÁLISE</div>
           <h1>Relatório por cliente</h1>
-          <p>Consulte pagamentos, contratos e saldos por período.</p>
+          <p>Pagamentos, contratos e saldos por cliente e período.</p>
         </div>
         <div className="report-heading-actions">
           <button

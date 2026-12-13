@@ -40,9 +40,13 @@ export default function ReceiptsPage({
       receipt.descricao.toLocaleLowerCase("pt-BR").includes(term),
     );
   }, [receipts, search]);
+  const pendingCount = receipts.filter((receipt) => receipt.status_pagamento === "PENDENTE").length;
+  const lockedCount = receipts.filter((receipt) =>
+    receipt.empresa_assinou || receipt.status_assinatura === "ASSINADO",
+  ).length;
 
   return (
-    <section>
+    <section className="receipts-page">
       <div className="page-heading">
         <div>
           <div className="eyebrow">DOCUMENTOS</div>
@@ -50,6 +54,11 @@ export default function ReceiptsPage({
           <p>Consulte, edite e exporte os recibos dos seus clientes.</p>
         </div>
         <button className="button primary" onClick={onCreate}>Novo recibo</button>
+      </div>
+      <div className="receipt-overview" aria-label="Resumo de recibos">
+        <div><strong className="tabular">{receipts.length}</strong><span>Recibos no arquivo</span></div>
+        <div><strong className="tabular">{pendingCount}</strong><span>Com saldo pendente</span></div>
+        <div><strong className="tabular">{lockedCount}</strong><span>Bloqueados por assinatura</span></div>
       </div>
       <div className="list-toolbar">
         <label className="search-field">
@@ -74,7 +83,14 @@ export default function ReceiptsPage({
       ) : (
         <div className="receipt-list">
           {filtered.map((receipt) => (
-            <article className="receipt-row" key={receipt.id}>
+            <article
+              className={`receipt-row ${
+                receipt.empresa_assinou || receipt.status_assinatura === "ASSINADO"
+                  ? "locked"
+                  : ""
+              }`}
+              key={receipt.id}
+            >
               <button className="receipt-main" onClick={() => onOpen(receipt.id)}>
                 <span className="receipt-id">RECIBO {String(receipt.id).padStart(5, "0")}</span>
                 <strong>{receipt.cliente_nome}</strong>
@@ -103,6 +119,11 @@ export default function ReceiptsPage({
                 <button
                   className="button secondary compact"
                   disabled={receipt.status_assinatura === "ASSINADO" || receipt.empresa_assinou}
+                  title={
+                    receipt.status_assinatura === "ASSINADO" || receipt.empresa_assinou
+                      ? "Abra o recibo e desmarque todas as assinaturas registradas para editar."
+                      : undefined
+                  }
                   onClick={() => onEdit(receipt.id)}
                 >
                   Editar
@@ -110,6 +131,11 @@ export default function ReceiptsPage({
                 <button className="button secondary compact" onClick={() => onOpen(receipt.id)}>
                   Visualizar
                 </button>
+                {(receipt.status_assinatura === "ASSINADO" || receipt.empresa_assinou) && (
+                  <p className="receipt-lock-hint">
+                    Bloqueado por assinatura. Abra o recibo e desmarque todas as assinaturas para editar.
+                  </p>
+                )}
               </div>
             </article>
           ))}

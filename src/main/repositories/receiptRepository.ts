@@ -103,29 +103,32 @@ export class ReceiptRepository {
 
     const db = this.getDb();
     const value = signed ? 1 : 0;
-    const result = party === "empresa"
-      ? db.prepare(
-          `UPDATE recibos
-           SET empresa_assinou = ?,
-               empresa_assinada_em = CASE
-                 WHEN ? = 1 THEN COALESCE(empresa_assinada_em, datetime('now', 'localtime'))
-                 ELSE NULL
-               END,
-               pdf_path = NULL
-           WHERE id = ?`,
-        ).run(value, value, id)
-      : db.prepare(
-          `UPDATE recibos
-           SET status_assinatura = CASE WHEN ? = 1 THEN 'ASSINADO' ELSE 'PENDENTE' END,
-               assinado_em = CASE
-                 WHEN ? = 1 THEN COALESCE(assinado_em, datetime('now', 'localtime'))
-                 ELSE NULL
-               END,
-               pdf_path = NULL
-           WHERE id = ?`,
-        ).run(value, value, id);
-    if (result.changes === 0) throw new Error("Este recibo não foi encontrado.");
-    return this.get(id);
+    const updateAndRead = db.transaction(() => {
+      const result = party === "empresa"
+        ? db.prepare(
+            `UPDATE recibos
+             SET empresa_assinou = ?,
+                 empresa_assinada_em = CASE
+                   WHEN ? = 1 THEN COALESCE(empresa_assinada_em, datetime('now', 'localtime'))
+                   ELSE NULL
+                 END,
+                 pdf_path = NULL
+             WHERE id = ?`,
+          ).run(value, value, id)
+        : db.prepare(
+            `UPDATE recibos
+             SET status_assinatura = CASE WHEN ? = 1 THEN 'ASSINADO' ELSE 'PENDENTE' END,
+                 assinado_em = CASE
+                   WHEN ? = 1 THEN COALESCE(assinado_em, datetime('now', 'localtime'))
+                   ELSE NULL
+                 END,
+                 pdf_path = NULL
+             WHERE id = ?`,
+          ).run(value, value, id);
+      if (result.changes === 0) throw new Error("Este recibo não foi encontrado.");
+      return this.get(id);
+    });
+    return updateAndRead();
   }
 
   save(input: ReceiptInput): number {

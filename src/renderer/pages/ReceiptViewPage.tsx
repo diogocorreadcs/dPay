@@ -107,6 +107,8 @@ export default function ReceiptViewPage({
     );
   }
 
+  const isLocked = receipt.empresa_assinou || receipt.status_assinatura === "ASSINADO";
+
   return (
     <section>
       <div className="page-heading receipt-view-heading">
@@ -117,9 +119,14 @@ export default function ReceiptViewPage({
         </div>
         <div className="receipt-view-actions">
           <button className="button secondary" onClick={onBack}>Voltar</button>
-          {receipt.status_assinatura !== "ASSINADO" && !receipt.empresa_assinou && (
-            <button className="button secondary" onClick={() => onEdit(receipt.id)}>Editar recibo</button>
-          )}
+          <button
+            className="button secondary"
+            disabled={busy || isLocked}
+            title={isLocked ? "Desmarque todas as assinaturas registradas para liberar a edição." : undefined}
+            onClick={() => onEdit(receipt.id)}
+          >
+            {isLocked ? "Bloqueado por assinatura" : "Editar recibo"}
+          </button>
           {receipt.pdf_path && (
             <>
               <button className="button secondary" onClick={() => void openPdf()}>Abrir PDF</button>
@@ -134,8 +141,13 @@ export default function ReceiptViewPage({
 
       {error && <p className="form-message error-message" role="alert">{error}</p>}
 
-      <section className="receipt-signature-controls" aria-label="Registrar assinaturas">
+      <section className="receipt-signature-controls" aria-label="Registrar assinaturas" aria-busy={busy}>
         <h2>Assinaturas deste recibo</h2>
+        <p className={`signature-edit-notice ${isLocked ? "locked" : "unlocked"}`} role="status">
+          {isLocked
+            ? "Edição bloqueada para preservar a integridade do recibo. Desmarque todas as assinaturas registradas abaixo para liberar a edição."
+            : "Nenhuma assinatura registrada: a edição está liberada. Ao marcar a assinatura da empresa ou do cliente, o recibo ficará bloqueado até desmarcar todas."}
+        </p>
         <div className="receipt-signature-options">
           <SignatureToggle
             label="Empresa assinou"

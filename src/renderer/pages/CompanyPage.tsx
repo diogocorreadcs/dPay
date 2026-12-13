@@ -133,15 +133,15 @@ export default function CompanyPage() {
   if (loading) return <p className="muted">Carregando perfil da empresa…</p>;
 
   return (
-    <section>
-      <div className="page-heading">
+    <section className="company-page">
+      <div className="page-heading company-heading">
         <div>
           <div className="eyebrow">CONFIGURAÇÕES</div>
           <h1>Perfil da empresa</h1>
-          <p>Esses dados identificam sua empresa nos recibos.</p>
+          <p>Identificação e assinatura usadas nos recibos emitidos.</p>
         </div>
       </div>
-      <form className="form-panel" onSubmit={(event) => void saveProfile(event)}>
+      <form className="form-panel company-profile-form" onSubmit={(event) => void saveProfile(event)}>
         <div className="form-section">
           <h2>Identificação</h2>
           <div className="form-grid">

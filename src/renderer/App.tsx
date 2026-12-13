@@ -143,6 +143,20 @@ export default function App() {
     setSection("reports");
   }
 
+  const sectionName = section === "income-tax"
+    ? "Demonstrativo IRPF"
+    : section === "reports"
+      ? "Relatórios"
+      : section === "company"
+        ? "Empresa"
+        : section === "receipts"
+          ? receiptPage === "list"
+            ? "Recibos"
+            : receiptPage === "edit"
+              ? "Editar recibo"
+              : "Visualizar recibo"
+          : "Clientes";
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -161,12 +175,14 @@ export default function App() {
         <nav className="primary-nav" aria-label="Navegação principal">
           <button
             className={section === "clients" ? "nav-item active" : "nav-item"}
+            aria-current={section === "clients" ? "page" : undefined}
             onClick={() => setSection("clients")}
           >
             Clientes <span className="nav-count">{customerCount}</span>
           </button>
           <button
             className={section === "receipts" ? "nav-item active" : "nav-item"}
+            aria-current={section === "receipts" ? "page" : undefined}
             onClick={() => {
               setSection("receipts");
               setReceiptPage("list");
@@ -178,18 +194,21 @@ export default function App() {
           </button>
           <button
             className={section === "reports" ? "nav-item active" : "nav-item"}
+            aria-current={section === "reports" ? "page" : undefined}
             onClick={() => openCustomerReport()}
           >
             Relatórios
           </button>
           <button
             className={section === "income-tax" ? "nav-item active" : "nav-item"}
+            aria-current={section === "income-tax" ? "page" : undefined}
             onClick={() => setSection("income-tax")}
           >
             Demonstrativo IRPF
           </button>
           <button
             className={section === "company" ? "nav-item active" : "nav-item"}
+            aria-current={section === "company" ? "page" : undefined}
             onClick={() => setSection("company")}
           >
             Empresa
@@ -202,7 +221,7 @@ export default function App() {
 
       <main className="main-area">
         <header className="topbar">
-          <span>Área do proprietário</span>
+          <span className="topbar-context">{sectionName}</span>
           <div className="topbar-actions">
             <span className="app-version">v{appVersion}</span>
             <button
