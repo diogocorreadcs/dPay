@@ -1,6 +1,6 @@
 {
   "name": "dpay",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "private": true,
   "description": "Aplicativo desktop dPay para Windows",
   "license": "MIT",

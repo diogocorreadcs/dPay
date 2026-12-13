@@ -378,8 +378,13 @@ function resizePanelBox(
   if (direction.includes("w") && !split) x = origin.x + origin.width - width;
   if (direction.includes("n")) y = bottom - height;
   if (split) x = window.innerWidth - width;
+  if (split) return clampBox({ x, y, width, height });
 
-  return split ? clampBox({ x, y, width, height }) : clampFloatingBox({ x, y, width, height });
+  const clamped = clampFloatingBox({ x, y, width, height });
+  if (!direction.includes("n")) return clamped;
+  // Pela borda superior, a borda de baixo fica fixa: o limite (680px ou cabeçalho do app) só segura o topo.
+  const anchoredHeight = Math.min(clamped.height, bottom - headerHeight);
+  return { ...clamped, y: bottom - anchoredHeight, height: anchoredHeight };
 }
 
 function errorMessage(cause: unknown): string {
