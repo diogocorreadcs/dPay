@@ -1,5 +1,14 @@
 import path from "node:path";
-import { app, BrowserWindow, clipboard, ipcMain, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  WebContentsView,
+  clipboard,
+  ipcMain,
+  session,
+  shell,
+} from "electron";
+import { pathToFileURL } from "node:url";
 import { createAppPaths, openDatabase } from "./database/connection";
 import { CompanyRepository } from "./repositories/companyRepository";
 import { CustomerRepository } from "./repositories/customerRepository";
@@ -24,6 +33,9 @@ import type {
 app.setName("dPay");
 
 let mainWindow: BrowserWindow | null = null;
+let whatsAppView: WebContentsView | null = null;
+let whatsAppViewAttached = false;
+const whatsAppUrl = "https://web.whatsapp.com";
 const paths = createAppPaths(app.getPath("appData"));
 let database = openDatabase(paths.database);
 const companyRepository = new CompanyRepository(() => database);
@@ -144,6 +156,20 @@ function registerHandlers(): void {
     if (!window) throw new Error("A janela do aplicativo não está disponível.");
     return backupService.export(window);
   });
+  ipcMain.handle("backup:last-exported", () => backupService.getLastExport());
+  ipcMain.handle("whatsapp:set-panel-bounds", (event, bounds: unknown) => {
+    assertTrustedRenderer(event.sender);
+    if (bounds === null) {
+      hideWhatsAppView();
+      return;
+    }
+    if (!isPanelBounds(bounds)) throw new Error("A posição do painel do WhatsApp é inválida.");
+    showWhatsAppView(bounds);
+  });
+  ipcMain.handle("whatsapp:open-external", async (event) => {
+    assertTrustedRenderer(event.sender);
+    await shell.openExternal(whatsAppUrl);
+  });
   ipcMain.handle("backup:restore", async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (!window) throw new Error("A janela do aplicativo não está disponível.");
@@ -153,6 +179,99 @@ function registerHandlers(): void {
   ipcMain.handle("updates:download", () => updateService.download());
   ipcMain.handle("updates:install", () => updateService.install());
   ipcMain.handle("app:version", () => app.getVersion());
+}
+
+function assertTrustedRenderer(sender: Electron.WebContents): void {
+  if (!mainWindow || mainWindow.isDestroyed() || sender !== mainWindow.webContents) {
+    throw new Error("A origem da solicitação não é confiável.");
+  }
+}
+
+function isPanelBounds(
+  value: unknown,
+): value is { x: number; y: number; width: number; height: number } {
+  if (!value || typeof value !== "object") return false;
+  const bounds = value as Record<string, unknown>;
+  return ["x", "y", "width", "height"].every((key) =>
+    typeof bounds[key] === "number" && Number.isFinite(bounds[key]),
+  );
+}
+
+function showWhatsAppView(
+  requested: { x: number; y: number; width: number; height: number },
+): void {
+  if (!mainWindow || mainWindow.isDestroyed()) throw new Error("A janela do aplicativo não está disponível.");
+  if (!whatsAppView || whatsAppView.webContents.isDestroyed()) {
+    const whatsAppSession = session.fromPartition("persist:dpay-whatsapp");
+    whatsAppSession.setPermissionRequestHandler((_contents, _permission, callback) => {
+      callback(false);
+    });
+    whatsAppSession.setPermissionCheckHandler(() => false);
+    whatsAppView = new WebContentsView({
+      webPreferences: {
+        partition: "persist:dpay-whatsapp",
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webSecurity: true,
+      },
+    });
+    whatsAppView.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    whatsAppView.webContents.on("will-attach-webview", (event) => event.preventDefault());
+    const restrictNavigation = (event: Electron.Event, url: string) => {
+      if (!isWhatsAppUrl(url)) event.preventDefault();
+    };
+    whatsAppView.webContents.on("will-navigate", restrictNavigation);
+    whatsAppView.webContents.on("will-redirect", restrictNavigation);
+    whatsAppView.webContents.on("will-frame-navigate", (details) => {
+      if (!isWhatsAppUrl(details.url)) details.preventDefault();
+    });
+    whatsAppView.webContents.on("did-fail-load", (_event, errorCode, _description, _url, isMainFrame) => {
+      if (isMainFrame && errorCode !== -3) {
+        mainWindow?.webContents.send(
+          "whatsapp:error",
+          "O WhatsApp Web não carregou. Verifique a conexão e tente novamente ou abra no navegador.",
+        );
+      }
+    });
+    void whatsAppView.webContents.loadURL(whatsAppUrl).catch(() => {
+      mainWindow?.webContents.send(
+        "whatsapp:error",
+        "O WhatsApp Web não carregou. Verifique a conexão e tente novamente ou abra no navegador.",
+      );
+    });
+  }
+
+  if (!whatsAppViewAttached) {
+    mainWindow.contentView.addChildView(whatsAppView);
+    whatsAppViewAttached = true;
+  }
+  const content = mainWindow.getContentBounds();
+  const width = Math.min(760, Math.max(300, Math.round(requested.width)), content.width);
+  const height = Math.min(900, Math.max(250, Math.round(requested.height)), content.height);
+  const x = Math.max(0, Math.min(Math.round(requested.x), content.width - width));
+  const y = Math.max(0, Math.min(Math.round(requested.y), content.height - height));
+  whatsAppView.setBounds({ x, y, width, height });
+}
+
+function hideWhatsAppView(): void {
+  if (whatsAppViewAttached && mainWindow && !mainWindow.isDestroyed() && whatsAppView) {
+    mainWindow.contentView.removeChildView(whatsAppView);
+  }
+  whatsAppViewAttached = false;
+}
+
+function isWhatsAppUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" &&
+      url.hostname === "web.whatsapp.com" &&
+      url.port === "" &&
+      url.username === "" &&
+      url.password === "";
+  } catch {
+    return false;
+  }
 }
 
 function validateCalendarYear(year: number): void {
@@ -192,12 +311,37 @@ function createWindow(): void {
     },
   });
   mainWindow.once("ready-to-show", () => mainWindow?.show());
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    if (!isTrustedAppUrl(url)) event.preventDefault();
+  });
+  mainWindow.webContents.on("will-attach-webview", (event) => event.preventDefault());
+  mainWindow.on("closed", () => {
+    hideWhatsAppView();
+    if (whatsAppView && !whatsAppView.webContents.isDestroyed()) {
+      whatsAppView.webContents.close();
+    }
+    whatsAppView = null;
+    whatsAppViewAttached = false;
+    mainWindow = null;
+  });
 
   if (process.env.ELECTRON_RENDERER_URL) {
     void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
     void mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
   }
+}
+
+function isTrustedAppUrl(value: string): boolean {
+  if (process.env.ELECTRON_RENDERER_URL) {
+    try {
+      return new URL(value).origin === new URL(process.env.ELECTRON_RENDERER_URL).origin;
+    } catch {
+      return false;
+    }
+  }
+  return value === pathToFileURL(path.resolve(__dirname, "../renderer/index.html")).href;
 }
 
 app.whenReady().then(() => {

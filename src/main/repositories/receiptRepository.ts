@@ -23,8 +23,8 @@ export class ReceiptRepository {
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, r.descricao,
                 r.valor_total, r.nota_fiscal_emitida,
                 r.parcela_artigo, r.parcela_nome_aluno, r.parcela_mes, r.parcela_ano,
-                COALESCE(payment_totals.valor_pago, r.valor_pago) AS valor_pago,
-                CASE WHEN COALESCE(payment_totals.valor_pago, r.valor_pago) >= r.valor_total
+                MAX(r.valor_pago, COALESCE(payment_totals.valor_pago, 0)) AS valor_pago,
+                CASE WHEN MAX(r.valor_pago, COALESCE(payment_totals.valor_pago, 0)) >= r.valor_total
                      THEN 'QUITADO' ELSE 'PENDENTE' END AS status_pagamento,
                 r.status_assinatura, r.empresa_assinou, r.empresa_assinada_em,
                 r.assinatura_cliente_path, r.assinado_em,
@@ -54,13 +54,19 @@ export class ReceiptRepository {
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, c.cpf AS cliente_cpf,
                 r.descricao, r.valor_total, r.nota_fiscal_emitida,
                 r.parcela_artigo, r.parcela_nome_aluno, r.parcela_mes, r.parcela_ano,
-                COALESCE(
-                  (SELECT SUM(p.valor) FROM recibo_pagamentos p WHERE p.recibo_id = r.id),
-                  r.valor_pago
+                MAX(
+                  r.valor_pago,
+                  COALESCE(
+                    (SELECT SUM(p.valor) FROM recibo_pagamentos p WHERE p.recibo_id = r.id),
+                    0
+                  )
                 ) AS valor_pago,
-                CASE WHEN COALESCE(
-                       (SELECT SUM(p.valor) FROM recibo_pagamentos p WHERE p.recibo_id = r.id),
-                       r.valor_pago
+                CASE WHEN MAX(
+                       r.valor_pago,
+                       COALESCE(
+                         (SELECT SUM(p.valor) FROM recibo_pagamentos p WHERE p.recibo_id = r.id),
+                         0
+                       )
                      ) >= r.valor_total
                      THEN 'QUITADO' ELSE 'PENDENTE' END AS status_pagamento,
                 r.status_assinatura, r.empresa_assinou, r.empresa_assinada_em,
@@ -166,9 +172,12 @@ export class ReceiptRepository {
     if (!Number.isSafeInteger(paymentSum)) {
       throw new Error("A soma dos pagamentos excede o limite permitido.");
     }
-    const paid = payments.length > 0 ? paymentSum : input.valor_pago;
+    const paid = input.valor_pago;
     if (!Number.isSafeInteger(paid) || paid < 0) {
       throw new Error("Informe um valor pago válido.");
+    }
+    if (paid < paymentSum) {
+      throw new Error("O valor pago informado não pode ser menor que a soma do extrato.");
     }
 
     const db = this.getDb();

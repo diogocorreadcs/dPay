@@ -14,6 +14,9 @@ export default function ReceiptsPage({
 }) {
   const [receipts, setReceipts] = useState<ReceiptSummary[]>([]);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"todos" | "QUITADO" | "PENDENTE">("todos");
+  const [yearFilter, setYearFilter] = useState("todos");
+  const [invoiceFilter, setInvoiceFilter] = useState<"todas" | "com_nf" | "sem_nf">("todas");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -34,12 +37,18 @@ export default function ReceiptsPage({
 
   const filtered = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
-    if (!term) return receipts;
     return receipts.filter((receipt) =>
-      receipt.cliente_nome.toLocaleLowerCase("pt-BR").includes(term) ||
-      receipt.descricao.toLocaleLowerCase("pt-BR").includes(term),
+      (!term ||
+        receipt.cliente_nome.toLocaleLowerCase("pt-BR").includes(term) ||
+        receipt.descricao.toLocaleLowerCase("pt-BR").includes(term)) &&
+      (statusFilter === "todos" || receipt.status_pagamento === statusFilter) &&
+      (yearFilter === "todos" || receipt.parcela_ano === Number(yearFilter)) &&
+      (invoiceFilter === "todas" ||
+        (invoiceFilter === "com_nf" ? receipt.nota_fiscal_emitida : !receipt.nota_fiscal_emitida)),
     );
-  }, [receipts, search]);
+  }, [receipts, search, statusFilter, yearFilter, invoiceFilter]);
+  const years = [...new Set(receipts.map((receipt) => receipt.parcela_ano))]
+    .sort((first, second) => second - first);
   const pendingCount = receipts.filter((receipt) => receipt.status_pagamento === "PENDENTE").length;
   const lockedCount = receipts.filter((receipt) =>
     receipt.empresa_assinou || receipt.status_assinatura === "ASSINADO",
@@ -72,13 +81,44 @@ export default function ReceiptsPage({
         </label>
         <span className="result-count">{filtered.length} {filtered.length === 1 ? "recibo" : "recibos"}</span>
       </div>
+      <div className="receipt-quick-filters" aria-label="Filtros rápidos de recibos">
+        <label className="field">
+          <span>Situação</span>
+          <select value={statusFilter} onChange={(event) => {
+            const value = event.target.value;
+            if (value === "todos" || value === "QUITADO" || value === "PENDENTE") setStatusFilter(value);
+          }}>
+            <option value="todos">Todos</option>
+            <option value="QUITADO">Quitados</option>
+            <option value="PENDENTE">Pendentes</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Ano da parcela</span>
+          <select value={yearFilter} onChange={(event) => setYearFilter(event.target.value)}>
+            <option value="todos">Todos os anos</option>
+            {years.map((year) => <option key={year} value={year}>{year}</option>)}
+          </select>
+        </label>
+        <label className="field">
+          <span>Nota fiscal</span>
+          <select value={invoiceFilter} onChange={(event) => {
+            const value = event.target.value;
+            if (value === "todas" || value === "com_nf" || value === "sem_nf") setInvoiceFilter(value);
+          }}>
+            <option value="todas">Todas</option>
+            <option value="com_nf">Com NF</option>
+            <option value="sem_nf">Sem NF</option>
+          </select>
+        </label>
+      </div>
       {error && <p className="form-message error-message" role="alert">{error}</p>}
       {loading ? (
         <p className="empty-state">Carregando recibos…</p>
       ) : filtered.length === 0 ? (
         <div className="empty-state">
-          <h2>{search ? "Nenhum recibo encontrado" : "Nenhum recibo emitido"}</h2>
-          <p>{search ? "Tente buscar por outro cliente ou descrição." : "Crie um recibo para começar seu histórico."}</p>
+          <h2>{receipts.length > 0 ? "Nenhum recibo corresponde aos filtros" : "Nenhum recibo emitido"}</h2>
+          <p>{receipts.length > 0 ? "Altere a busca ou os filtros selecionados." : "Crie um recibo para começar seu histórico."}</p>
         </div>
       ) : (
         <div className="receipt-list">

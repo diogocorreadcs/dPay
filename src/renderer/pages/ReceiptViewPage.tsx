@@ -10,10 +10,12 @@ export default function ReceiptViewPage({
   receiptId,
   onBack,
   onEdit,
+  onRepeat,
 }: {
   receiptId: number;
   onBack: () => void;
   onEdit: (id: number) => void;
+  onRepeat: (id: number) => void;
 }) {
   const [receipt, setReceipt] = useState<ReceiptDetails | null>(null);
   const [company, setCompany] = useState<CompanyProfile | null>(null);
@@ -127,6 +129,13 @@ export default function ReceiptViewPage({
           >
             {isLocked ? "Bloqueado por assinatura" : "Editar recibo"}
           </button>
+          <button
+            className="button secondary"
+            disabled={busy}
+            onClick={() => onRepeat(receipt.id)}
+          >
+            Repetir próximo mês
+          </button>
           {receipt.pdf_path && (
             <>
               <button className="button secondary" onClick={() => void openPdf()}>Abrir PDF</button>
@@ -206,7 +215,7 @@ export default function ReceiptViewPage({
 
         <section className="receipt-paper-section">
           <h3>Extrato de pagamentos</h3>
-          {receipt.pagamentos.length ? (
+          {receipt.pagamentos.length || unitemizedPaid(receipt) > 0 ? (
             <ol className="receipt-payment-list">
               {receipt.pagamentos.map((payment, index) => (
                 <li key={payment.id}>
@@ -216,6 +225,14 @@ export default function ReceiptViewPage({
                   <span>{payment.forma_pagamento}</span>
                 </li>
               ))}
+              {unitemizedPaid(receipt) > 0 && (
+                <li className="receipt-unitemized-payment">
+                  <span className="receipt-payment-number">—</span>
+                  <span>Valor pago informado sem detalhamento</span>
+                  <strong className="tabular">{formatCurrency(unitemizedPaid(receipt))}</strong>
+                  <span>Sem extrato</span>
+                </li>
+              )}
             </ol>
           ) : (
             <p className="receipt-no-payments">Nenhum pagamento discriminado.</p>
@@ -244,6 +261,11 @@ export default function ReceiptViewPage({
       </article>
     </section>
   );
+}
+
+function unitemizedPaid(receipt: ReceiptDetails): number {
+  const detailed = receipt.pagamentos.reduce((sum, payment) => sum + payment.valor, 0);
+  return Math.max(0, receipt.valor_pago - detailed);
 }
 
 function FinancialValue({

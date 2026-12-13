@@ -27,7 +27,15 @@ const api: DpayApi = {
   openReceiptPdf: (id) => ipcRenderer.invoke("receipts:open-pdf", id),
   openReceiptFolder: (id) => ipcRenderer.invoke("receipts:open-folder", id),
   exportBackup: () => ipcRenderer.invoke("backup:export"),
+  getLastBackup: () => ipcRenderer.invoke("backup:last-exported"),
   restoreBackup: () => ipcRenderer.invoke("backup:restore"),
+  setWhatsAppPanelBounds: (bounds) => ipcRenderer.invoke("whatsapp:set-panel-bounds", bounds),
+  openWhatsAppExternal: () => ipcRenderer.invoke("whatsapp:open-external"),
+  onWhatsAppError: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, message: string) => listener(message);
+    ipcRenderer.on("whatsapp:error", handler);
+    return () => ipcRenderer.removeListener("whatsapp:error", handler);
+  },
   checkForUpdates: () => ipcRenderer.invoke("updates:check"),
   downloadUpdate: () => ipcRenderer.invoke("updates:download"),
   installUpdate: () => ipcRenderer.invoke("updates:install"),

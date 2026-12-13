@@ -3,6 +3,7 @@ import type {
   CustomerReport,
   CustomerReportCalendar,
   CustomerReportFilters,
+  ReportInvoiceFilter,
   CustomerReportPayment,
   CustomerReportReceipt,
 } from "../../shared/types";
@@ -39,15 +40,26 @@ export class CustomerReportRepository {
 
   get(filters: CustomerReportFilters): CustomerReport {
     const normalized = validateFilters(filters);
-    const customerFilter = normalized.cliente_ids.length
-      ? `AND r.cliente_id IN (${normalized.cliente_ids.map(() => "?").join(", ")})`
-      : "";
+    const where: string[] = [
+      "COALESCE(r.parcela_ano, CAST(substr(r.criado_em, 1, 4) AS INTEGER)) = ?",
+    ];
+    const parameters: Array<number | string> = [normalized.ano_parcela];
+    if (normalized.nota_fiscal !== "todas") {
+      where.push("r.nota_fiscal_emitida = ?");
+      parameters.push(normalized.nota_fiscal === "com_nf" ? 1 : 0);
+    }
+    if (normalized.cliente_ids.length) {
+      where.push(`r.cliente_id IN (${normalized.cliente_ids.map(() => "?").join(", ")})`);
+      parameters.push(...normalized.cliente_ids);
+    }
     const rows = this.getDb()
       .prepare(
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, c.cpf AS cliente_cpf,
                 r.descricao, r.criado_em, r.valor_total, r.nota_fiscal_emitida,
-                r.parcela_artigo, r.parcela_nome_aluno, r.parcela_mes, r.parcela_ano,
-                COALESCE(payment_totals.valor_pago, r.valor_pago) AS valor_pago,
+                r.parcela_artigo, r.parcela_nome_aluno,
+                COALESCE(r.parcela_mes, CAST(substr(r.criado_em, 6, 2) AS INTEGER)) AS parcela_mes,
+                COALESCE(r.parcela_ano, CAST(substr(r.criado_em, 1, 4) AS INTEGER)) AS parcela_ano,
+                MAX(r.valor_pago, COALESCE(payment_totals.valor_pago, 0)) AS valor_pago,
                 p.id AS pagamento_id, p.data_pagamento, p.valor AS pagamento_valor,
                 p.forma_pagamento
          FROM recibos r
@@ -58,10 +70,11 @@ export class CustomerReportRepository {
            GROUP BY recibo_id
          ) payment_totals ON payment_totals.recibo_id = r.id
          LEFT JOIN recibo_pagamentos p ON p.recibo_id = r.id
-         WHERE 1 = 1 ${customerFilter}
-         ORDER BY r.criado_em DESC, r.id DESC, p.data_pagamento, p.id`,
+         WHERE ${where.join(" AND ")}
+         ORDER BY parcela_ano, parcela_mes, substr(r.criado_em, 1, 10), r.id,
+                  p.data_pagamento, p.id`,
       )
-      .all(...normalized.cliente_ids) as ReceiptRow[];
+      .all(...parameters) as ReceiptRow[];
 
     const grouped = new Map<number, GroupedReceipt>();
     for (const row of rows) {
@@ -104,16 +117,20 @@ export class CustomerReportRepository {
     const filteredReceipts: CustomerReportReceipt[] = [];
     for (const receipt of grouped.values()) {
       const hasRecordedPayments = receipt.hasRecordedPayments;
-      const sourcePayments: CustomerReportPayment[] = hasRecordedPayments
-        ? receipt.pagamentos
-        : receipt.valor_pago > 0
-          ? [{
-              data_pagamento: parcelReferenceDate(receipt.parcela_ano, receipt.parcela_mes),
-              valor: receipt.valor_pago,
-              forma_pagamento: null,
-              sem_extrato: true,
-            }]
-          : [];
+      const detailedPaymentsTotal = receipt.pagamentos.reduce(
+        (sum, payment) => sum + payment.valor,
+        0,
+      );
+      const unitemizedPaid = Math.max(0, receipt.valor_pago - detailedPaymentsTotal);
+      const sourcePayments: CustomerReportPayment[] = [...receipt.pagamentos];
+      if (unitemizedPaid > 0) {
+        sourcePayments.push({
+          data_pagamento: parcelReferenceDate(receipt.parcela_ano, receipt.parcela_mes),
+          valor: unitemizedPaid,
+          forma_pagamento: null,
+          sem_extrato: true,
+        });
+      }
       const payments = sourcePayments.filter((payment) => matchesFilters(payment, normalized));
 
       const hasDateFilter = Boolean(normalized.data_inicio || normalized.data_fim);
@@ -124,12 +141,11 @@ export class CustomerReportRepository {
       const isUnitemizedPending = !hasRecordedPayments && receipt.valor_pago === 0;
       const canShowWithoutMatchingPayment =
         normalized.forma_pagamento === "Todas" &&
-        ((!hasDateFilter && !hasRecordedPayments) ||
+        ((!hasDateFilter && sourcePayments.length === 0) ||
           (hasDateFilter && matchesReferencePeriod && isUnitemizedPending));
 
       if (
-        (hasRecordedPayments && payments.length === 0) ||
-        (!hasRecordedPayments && !payments.length && !canShowWithoutMatchingPayment)
+        (!payments.length && !canShowWithoutMatchingPayment)
       ) {
         continue;
       }
@@ -143,6 +159,7 @@ export class CustomerReportRepository {
       const { hasRecordedPayments: _hasRecordedPayments, ...reportReceipt } = receipt;
       filteredReceipts.push(reportReceipt);
     }
+    filteredReceipts.sort(compareReceiptReference);
 
     const clientTotals = new Map<number, { name: string; paid: number }>();
     for (const receipt of filteredReceipts) {
@@ -150,7 +167,10 @@ export class CustomerReportRepository {
         name: receipt.cliente_nome,
         paid: 0,
       };
-      current.paid += receipt.pagamentos.reduce((sum, payment) => sum + payment.valor, 0);
+      current.paid = sumCents([
+        current.paid,
+        sumCents(receipt.pagamentos.map((payment) => payment.valor)),
+      ]);
       clientTotals.set(receipt.cliente_id, current);
     }
 
@@ -171,8 +191,7 @@ export class CustomerReportRepository {
       receipts.sort((first, second) =>
         (rank.get(first.cliente_id) ?? Number.MAX_SAFE_INTEGER) -
           (rank.get(second.cliente_id) ?? Number.MAX_SAFE_INTEGER) ||
-        second.criado_em.localeCompare(first.criado_em) ||
-        second.id - first.id,
+        compareReceiptReference(first, second),
       );
     }
 
@@ -203,7 +222,7 @@ export class CustomerReportRepository {
 
     const calendarYears = this.getCalendarYears();
     const calendars: CustomerReportCalendar[] = includedClients.flatMap(([customerId]) =>
-      calendarYears.map((year) => ({
+      [normalized.ano_parcela].map((year) => ({
         cliente_id: customerId,
         ano: year,
         meses: Array.from({ length: 12 }, (_, index) =>
@@ -218,29 +237,43 @@ export class CustomerReportRepository {
       clientes_incluidos: includedClients.length,
       calendario_anos: calendarYears,
       calendarios: calendars,
-      valor_total_contratado: receipts.reduce((sum, receipt) => sum + receipt.valor_total, 0),
-      valor_pago_no_periodo: receipts.reduce(
-        (sum, receipt) => sum + receipt.pagamentos.reduce((paid, payment) => paid + payment.valor, 0),
-        0,
+      valor_total_contratado: sumCents(receipts.map((receipt) => receipt.valor_total)),
+      contratado_com_nota_fiscal: sumCents(
+        receipts.filter((receipt) => receipt.nota_fiscal_emitida).map((receipt) => receipt.valor_total),
       ),
-      valor_em_aberto: receipts.reduce((sum, receipt) => sum + receipt.valor_falta, 0),
+      contratado_sem_nota_fiscal: sumCents(
+        receipts.filter((receipt) => !receipt.nota_fiscal_emitida).map((receipt) => receipt.valor_total),
+      ),
+      valor_pago_no_periodo: sumCents(
+        receipts.flatMap((receipt) => receipt.pagamentos.map((payment) => payment.valor)),
+      ),
+      pago_com_nota_fiscal: sumCents(
+        receipts.filter((receipt) => receipt.nota_fiscal_emitida)
+          .flatMap((receipt) => receipt.pagamentos.map((payment) => payment.valor)),
+      ),
+      pago_sem_nota_fiscal: sumCents(
+        receipts.filter((receipt) => !receipt.nota_fiscal_emitida)
+          .flatMap((receipt) => receipt.pagamentos.map((payment) => payment.valor)),
+      ),
+      valor_em_aberto: sumCents(receipts.map((receipt) => receipt.valor_falta)),
+      em_aberto_com_nota_fiscal: sumCents(
+        receipts.filter((receipt) => receipt.nota_fiscal_emitida).map((receipt) => receipt.valor_falta),
+      ),
+      em_aberto_sem_nota_fiscal: sumCents(
+        receipts.filter((receipt) => !receipt.nota_fiscal_emitida).map((receipt) => receipt.valor_falta),
+      ),
     };
   }
 
   private getCalendarYears(): number[] {
     const rows = this.getDb()
       .prepare(
-        `SELECT DISTINCT CAST(substr(criado_em, 1, 4) AS INTEGER) AS year
+        `SELECT DISTINCT COALESCE(
+           parcela_ano, CAST(substr(criado_em, 1, 4) AS INTEGER)
+         ) AS year
          FROM recibos
-         WHERE CAST(substr(criado_em, 1, 4) AS INTEGER) BETWEEN 1900 AND 9999
-         UNION
-         SELECT DISTINCT parcela_ano AS year
-         FROM recibos
-         WHERE parcela_ano BETWEEN 1900 AND 9999
-         UNION
-         SELECT DISTINCT CAST(substr(data_pagamento, 1, 4) AS INTEGER) AS year
-         FROM recibo_pagamentos
-         WHERE CAST(substr(data_pagamento, 1, 4) AS INTEGER) BETWEEN 1900 AND 9999
+         WHERE COALESCE(parcela_ano, CAST(substr(criado_em, 1, 4) AS INTEGER))
+           BETWEEN 1900 AND 9999
          ORDER BY year DESC`,
       )
       .all() as Array<{ year: number }>;
@@ -255,6 +288,13 @@ function validateFilters(filters: CustomerReportFilters): CustomerReportFilters 
   }
   if (!Array.isArray(filters.cliente_ids) || filters.cliente_ids.length > 500) {
     throw new Error("A seleção de clientes é inválida ou excede o limite.");
+  }
+  if (
+    !Number.isSafeInteger(filters.ano_parcela) ||
+    filters.ano_parcela < 1900 ||
+    filters.ano_parcela > 9999
+  ) {
+    throw new Error("Selecione um ano de parcela válido.");
   }
   const clienteIds = [...new Set(filters.cliente_ids)];
   if (clienteIds.some((id) => !Number.isSafeInteger(id) || id < 1)) {
@@ -281,13 +321,18 @@ function validateFilters(filters: CustomerReportFilters): CustomerReportFilters 
   if (!["todos", "quitado", "pendente"].includes(filters.situacao)) {
     throw new Error("A situação selecionada é inválida.");
   }
+  if (!["todas", "com_nf", "sem_nf"].includes(filters.nota_fiscal)) {
+    throw new Error("O filtro de nota fiscal selecionado é inválido.");
+  }
   return {
+    ano_parcela: filters.ano_parcela,
     cliente_ids: clienteIds,
     limite_clientes: limiteClientes,
     data_inicio: dataInicio,
     data_fim: dataFim,
     forma_pagamento: filters.forma_pagamento,
     situacao: filters.situacao,
+    nota_fiscal: filters.nota_fiscal,
   };
 }
 
@@ -323,4 +368,24 @@ function matchesFilters(
 
 function parcelReferenceDate(year: number, month: number): string {
   return `${year}-${String(month).padStart(2, "0")}-01`;
+}
+
+function compareReceiptReference(
+  first: CustomerReportReceipt,
+  second: CustomerReportReceipt,
+): number {
+  return first.parcela_ano - second.parcela_ano ||
+    first.parcela_mes - second.parcela_mes ||
+    first.criado_em.slice(0, 10).localeCompare(second.criado_em.slice(0, 10)) ||
+    first.id - second.id;
+}
+
+function sumCents(values: number[]): number {
+  return values.reduce((total, value) => {
+    const result = total + value;
+    if (!Number.isSafeInteger(result)) {
+      throw new Error("O total do relatório excede o limite financeiro permitido.");
+    }
+    return result;
+  }, 0);
 }

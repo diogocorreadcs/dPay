@@ -205,6 +205,8 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .receipt-invoice-status.issued { color: #146B43; }
 .receipt-count { display: inline-block; margin-top: 6px; color: var(--muted); font-size: 11px; }
 .customer-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 7px; }
+.customer-receivables { display: inline-block; margin-top: 5px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.customer-receivables.pending { color: #8A5600; font-weight: 600; }
 .client-overview, .receipt-overview {
   display: flex;
   flex-wrap: wrap;
@@ -276,6 +278,8 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .backup-section { margin-top: 31px; padding-top: 24px; border-top: 1px solid var(--border); }
 .backup-section h2 { margin-bottom: 6px; }
 .backup-section > p { margin-bottom: 15px; font-size: 12px; }
+.backup-section .backup-last-status { margin: 12px 0; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.backup-section .backup-last-status.attention { color: #8A5600; }
 .button-row { display: flex; gap: 9px; }
 .draft-summary { max-width: 560px; margin-bottom: 20px; padding: 22px; }
 .draft-label { display: block; margin-bottom: 11px; }
@@ -321,6 +325,9 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .receipt-signature-status { color: var(--muted); }
 .receipt-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; }
 .receipt-lock-hint { flex-basis: 100%; max-width: 280px; margin: 0; color: #8A5600; font-size: 10px; line-height: 1.35; text-align: right; }
+.receipt-quick-filters { display: grid; grid-template-columns: repeat(3, minmax(140px, 190px)); gap: 12px; margin: 0 0 16px; }
+.receipt-quick-filters .field { gap: 5px; }
+.receipt-quick-filters .field > span { font-size: 11px; }
 
 .receipt-form {
   padding: 23px 26px 0;
@@ -342,6 +349,7 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .section-heading-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; margin-bottom: 15px; }
 .section-heading-row h2 { margin-bottom: 5px !important; }
 .section-heading-row p { margin: 0; color: var(--muted); font-size: 12px; }
+.receipt-payment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .payment-editor-head, .payment-editor-row {
   display: grid;
   grid-template-columns: minmax(130px, 1fr) minmax(105px, .8fr) minmax(185px, 1.3fr) 90px;
@@ -446,7 +454,7 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
   border: 1px solid var(--border);
   border-radius: 6px;
 }
-.report-filter-controls { display: grid; grid-template-columns: minmax(240px, 1.4fr) minmax(145px, 1fr) minmax(145px, 1fr) minmax(125px, .75fr) auto; align-items: end; gap: 12px; }
+.report-filter-controls { display: grid; grid-template-columns: minmax(120px, .75fr) minmax(250px, 1.5fr) minmax(140px, 1fr) minmax(145px, 1fr); align-items: end; gap: 12px; }
 .report-date-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .report-date-range .field > span { font-size: 11px; }
 .report-date-range input { padding: 0 8px; }
@@ -464,11 +472,11 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .report-customer-option input { width: 15px; height: 15px; accent-color: var(--primary); }
 .report-customer-empty { padding: 7px 0; color: var(--muted); font-size: 12px; }
 .report-apply-button { min-width: 130px; }
+.report-clear-button { justify-self: start; min-height: 42px; white-space: nowrap; }
 .report-result-count { margin: 0 0 8px; color: var(--muted); font-size: 11px; }
 .calendar-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin: 13px 0 15px; padding: 10px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .calendar-definition { flex: 1; margin: 0; color: var(--muted); font-size: 10px; line-height: 1.4; }
-.calendar-year-field { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; font-weight: 600; }
-.calendar-year-field select { min-height: 36px; padding: 0 9px; color: var(--text); background: #fff; border: 1px solid var(--border); border-radius: 5px; font: inherit; }
+.calendar-year-label { flex: 0 0 auto; color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; }
 .calendar-legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 10px; }
 .calendar-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .calendar-legend i { width: 11px; height: 11px; border: 1px solid var(--border); border-radius: 3px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
@@ -493,6 +501,8 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .report-total { display: grid; gap: 5px; padding: 13px 0; border-bottom: 2px solid var(--border); }
 .report-total span { color: var(--muted); font-size: 12px; }
 .report-total strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.report-total small { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 10px; }
+.report-total small b { color: var(--text); font-weight: 600; white-space: nowrap; }
 .report-total.missing { border-color: #D8A75B; }
 .report-total:nth-child(2) { border-color: var(--primary); }
 .report-total:nth-child(2) strong { color: var(--primary); }
@@ -512,6 +522,7 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .report-payment-row time { color: var(--muted); }
 .report-payment-row strong { text-align: right; }
 .report-no-payments { margin: 0; padding: 10px 0 0; color: var(--muted); font-size: 12px; }
+.report-open-receipt { margin-top: 11px; }
 .report-heading-actions { display: flex; align-items: center; gap: 9px; }
 
 .income-tax-actions { display: flex; align-items: flex-end; gap: 9px; }
@@ -635,6 +646,91 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
 .update-toast-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; }
 .update-toast-actions .text-button { font-size: 12px; }
 
+.whatsapp-launcher {
+  position: fixed;
+  z-index: 35;
+  right: 22px;
+  bottom: 20px;
+  min-height: 42px;
+  padding: 0 15px;
+  color: #0F4C33;
+  background: #E3F2EB;
+  border: 1px solid #A9CDB8;
+  border-radius: 22px;
+  font-weight: 650;
+  transition: background-color 160ms ease-out, border-color 160ms ease-out;
+}
+.whatsapp-launcher:hover { background: #D7EBDF; border-color: #80B393; }
+.whatsapp-panel {
+  position: fixed;
+  z-index: 36;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--text);
+  background: #fff;
+  border: 1px solid #B9C9BF;
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(19, 34, 27, .18);
+}
+.whatsapp-panel.split { border-radius: 0; border-top: 0; border-right: 0; border-bottom: 0; }
+.whatsapp-panel-header {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 9px 0 13px;
+  background: #F0F5F1;
+  border-bottom: 1px solid var(--border);
+  cursor: move;
+  touch-action: none;
+}
+.whatsapp-panel-brand { display: grid; flex: 0 0 auto; gap: 2px; }
+.whatsapp-panel-brand strong { font-size: 12px; }
+.whatsapp-panel-brand small { color: var(--muted); font-size: 9px; }
+.whatsapp-panel-actions { display: flex; align-items: center; gap: 3px; }
+.whatsapp-panel-actions button {
+  min-height: 30px;
+  padding: 0 6px;
+  color: #244536;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.whatsapp-panel-actions button:hover { background: #E3F2EB; }
+.whatsapp-web-content { flex: 1; min-height: 0; background: #fff; }
+.whatsapp-panel.collapsed { height: 52px !important; }
+.whatsapp-resize-handle {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: linear-gradient(135deg, transparent 48%, #789184 50%, #789184 56%, transparent 58%);
+  border: 0;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.whatsapp-panel-error {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  z-index: 2;
+  margin: 0;
+  padding: 8px 10px;
+  color: #7F1D1D;
+  background: #FEE2E2;
+  border: 1px solid #E6A7A7;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
 @media (max-width: 900px) {
   .sidebar { width: 190px; flex-basis: 190px; }
   .topbar { padding: 0 25px; }
@@ -679,6 +775,7 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
   .receipt-payment-list li > :last-child { grid-column: 2 / 4; }
   .receipt-paper-signatures { grid-template-columns: 1fr 1fr; }
   .report-filter-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .receipt-quick-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .report-date-range { grid-column: 1 / -1; }
   .report-picker-controls { align-items: stretch; }
   .report-picker-controls input { flex-basis: 100%; }
@@ -715,7 +812,7 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
   @page { margin: 15mm; }
   body { min-width: 0; background: #fff; color: #13221B; }
   .sidebar, .topbar, .report-filters, .report-print-button, .page-heading,
-  .form-message, .manual-update-feedback { display: none !important; }
+  .form-message, .manual-update-feedback, .report-open-receipt { display: none !important; }
   .app-shell, .main-area, .page-content, .customer-report-page, .report-print-area {
     display: block;
     width: auto;
@@ -740,6 +837,6 @@ h1 { margin-bottom: 7px; font-size: 29px; font-weight: 650; letter-spacing: -.8p
   .report-client-group, .report-client-group-heading, .report-receipt-heading, .report-contract-totals, .report-payment-row {
     break-inside: avoid;
   }
-  .calendar-year-field select { appearance: none; padding: 0; border: 0; background: transparent; color: #13221B; }
+  .whatsapp-launcher, .whatsapp-panel { display: none !important; }
   .update-toast { display: none !important; }
 }

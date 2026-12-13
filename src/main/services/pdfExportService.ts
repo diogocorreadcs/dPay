@@ -27,6 +27,9 @@ export class PdfExportService {
   }
 
   async saveCustomerReport(report: CustomerReport, calendarYear: number): Promise<string> {
+    if (calendarYear !== report.filtros.ano_parcela) {
+      throw new Error("O ano da parcela do PDF precisa corresponder ao ano filtrado no relatório.");
+    }
     const groups = new Map<number, {
       name: string;
       cpf: string;
@@ -56,6 +59,7 @@ export class PdfExportService {
             </span>
           </div>
           <p class="muted">Parcela: ${escapeHtml(installmentMonths[receipt.parcela_mes - 1])} de ${receipt.parcela_ano} · Emitido em ${escapeHtml(formatDate(receipt.criado_em))}</p>
+          <p class="muted">${receipt.nota_fiscal_emitida ? "Nota fiscal emitida" : "Sem nota fiscal"}</p>
           <div class="receipt-values">
             <span>Contratado <strong>${formatCurrency(receipt.valor_total)}</strong></span>
             <span>Pago <strong>${formatCurrency(receipt.valor_pago)}</strong></span>
@@ -104,21 +108,38 @@ export class PdfExportService {
         ? ""
         : `Top ${report.filtros.limite_clientes} clientes por valor pago`,
       report.filtros.data_inicio || report.filtros.data_fim
-        ? `Pagamentos (sem extrato, parcela): ${formatDate(report.filtros.data_inicio)} a ${formatDate(report.filtros.data_fim)}`
-        : "Pagamentos: todo o histórico (sem extrato, parcela)",
+        ? `Pagamentos: ${formatDate(report.filtros.data_inicio)} a ${formatDate(report.filtros.data_fim)}`
+        : "Pagamentos: todo o histórico",
       `Forma: ${report.filtros.forma_pagamento}`,
       `Situação: ${report.filtros.situacao}`,
+      `Nota fiscal: ${invoiceFilterLabel(report.filtros.nota_fiscal)}`,
     ].filter(Boolean).join(" · ");
 
     const html = this.document(
       "Relatório por cliente",
-      `Ano da parcela no calendário: ${calendarYear}`,
+      `Ano da parcela: ${calendarYear}`,
       filterSummary,
       `
         <section class="totals">
-          ${summaryValue("Total contratado", report.valor_total_contratado)}
-          ${summaryValue("Pago no período", report.valor_pago_no_periodo)}
-          ${summaryValue("Em aberto", report.valor_em_aberto, true)}
+          ${summaryValueBreakdown(
+            "Total contratado",
+            report.valor_total_contratado,
+            report.contratado_com_nota_fiscal,
+            report.contratado_sem_nota_fiscal,
+          )}
+          ${summaryValueBreakdown(
+            "Pago no período",
+            report.valor_pago_no_periodo,
+            report.pago_com_nota_fiscal,
+            report.pago_sem_nota_fiscal,
+          )}
+          ${summaryValueBreakdown(
+            "Em aberto",
+            report.valor_em_aberto,
+            report.em_aberto_com_nota_fiscal,
+            report.em_aberto_sem_nota_fiscal,
+            true,
+          )}
         </section>
         <div class="legend">
           <span><i class="paid"></i>Quitado</span>
@@ -331,6 +352,12 @@ function summaryValueBreakdown(
       <span>Sem nota fiscal <strong>${formatCurrency(withoutInvoice)}</strong></span>
     </div>
   </div>`;
+}
+
+function invoiceFilterLabel(filter: CustomerReport["filtros"]["nota_fiscal"]): string {
+  if (filter === "com_nf") return "Com nota fiscal";
+  if (filter === "sem_nf") return "Sem nota fiscal";
+  return "Todas";
 }
 
 function calendarStatusClass(status: MonthlyReceiptStatus): string {

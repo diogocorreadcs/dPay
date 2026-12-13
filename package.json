@@ -1,6 +1,6 @@
 {
   "name": "dpay",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "description": "Aplicativo desktop dPay para Windows",
   "license": "MIT",
@@ -9,6 +9,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
+    "test": "node --test tests/regression.test.cjs",
     "typecheck": "tsc --noEmit",
     "package:win": "electron-vite build && electron-builder --win nsis",
     "postinstall": "electron-builder install-app-deps"

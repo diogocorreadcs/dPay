@@ -219,7 +219,7 @@ function reconcileReceiptPayments(db: Database.Database): void {
        WHERE EXISTS (
          SELECT 1 FROM recibo_pagamentos p WHERE p.recibo_id = recibos.id
        )
-       AND valor_pago <> (
+       AND valor_pago < (
          SELECT SUM(p.valor)
          FROM recibo_pagamentos p
          WHERE p.recibo_id = recibos.id

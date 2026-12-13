@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { Customer, CustomerInput } from "../../shared/types";
+import { formatCurrency } from "../../shared/money";
 import { formatCpf, maskCpf, maskPhone } from "../../shared/validation";
 import { showActionToast } from "../actionToast";
 
@@ -191,6 +192,11 @@ export default function ClientsPage({
                   {customer.recibos_count} {customer.recibos_count === 1 ? "recibo vinculado" : "recibos vinculados"}
                 </span>
               )}
+              <span className={`customer-receivables ${customer.recibos_pendentes_count > 0 ? "pending" : ""}`}>
+                {customer.recibos_pendentes_count > 0
+                  ? `${customer.recibos_pendentes_count} pendentes · ${formatCurrency(customer.saldo_em_aberto)} em aberto`
+                  : "Sem recibos pendentes"}
+              </span>
             </div>
             <div className="customer-actions">
               <button className="button primary receipt-button" onClick={() => onCreateReceipt(customer)}>

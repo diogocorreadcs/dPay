@@ -10,6 +10,8 @@ import { centsToMoneyInput, formatCurrency, moneyToCents } from "../../shared/mo
 import {
   createTransportDescription,
   installmentMonths,
+  nextInstallment,
+  updateInstallmentDescription,
   type TransportArticle,
 } from "../../shared/transportDescription";
 import { showActionToast } from "../actionToast";
@@ -23,11 +25,13 @@ interface PaymentDraft {
 
 export default function ReceiptEditorPage({
   receiptId,
+  repeatFromReceiptId,
   initialCustomer,
   onSaved,
   onCancel,
 }: {
   receiptId: number | null;
+  repeatFromReceiptId: number | null;
   initialCustomer: Customer | null;
   onSaved: (id: number) => void;
   onCancel: () => void;
@@ -55,11 +59,13 @@ export default function ReceiptEditorPage({
       try {
         const [customerList, receipt] = await Promise.all([
           window.dpay.listCustomers(""),
-          receiptId ? window.dpay.getReceipt(receiptId) : Promise.resolve(null),
+          receiptId || repeatFromReceiptId
+            ? window.dpay.getReceipt(receiptId ?? repeatFromReceiptId!)
+            : Promise.resolve(null),
         ]);
         if (!active) return;
         setCustomers(customerList);
-        if (receipt) {
+        if (receipt && receiptId !== null) {
           setCustomerId(String(receipt.cliente_id));
           setDescription(receipt.descricao);
           setTransportArticle(receipt.parcela_artigo);
@@ -76,7 +82,11 @@ export default function ReceiptEditorPage({
             savedSuggestion === receipt.descricao ? savedSuggestion : "";
           setInvoiceIssued(receipt.nota_fiscal_emitida);
           setTotalInput(centsToMoneyInput(receipt.valor_total));
-          setPaidInput(centsToMoneyInput(receipt.valor_pago));
+          const itemizedTotal = receipt.pagamentos.reduce(
+            (sum, payment) => sum + payment.valor,
+            0,
+          );
+          setPaidInput(centsToMoneyInput(Math.max(0, receipt.valor_pago - itemizedTotal)));
           setPayments(receipt.pagamentos.map((payment) => ({
             key: crypto.randomUUID(),
             data_pagamento: payment.data_pagamento,
@@ -87,6 +97,29 @@ export default function ReceiptEditorPage({
             setIsSigned(true);
             setError("Este recibo possui assinatura registrada e não pode ser alterado. Volte à visualização e desmarque todas as assinaturas registradas para editar.");
           }
+        } else if (receipt) {
+          const nextReference = nextInstallment(receipt.parcela_mes, receipt.parcela_ano);
+          setCustomerId(String(receipt.cliente_id));
+          setTransportArticle(receipt.parcela_artigo);
+          setStudentName(receipt.parcela_nome_aluno);
+          setInstallmentMonth(nextReference.month);
+          setInstallmentYear(String(nextReference.year));
+          const nextDescription = updateInstallmentDescription(
+            receipt.descricao,
+            nextReference.month,
+            nextReference.year,
+          );
+          setDescription(nextDescription);
+          lastGeneratedDescription.current = createTransportDescription({
+            article: receipt.parcela_artigo,
+            studentName: receipt.parcela_nome_aluno,
+            month: nextReference.month,
+            year: String(nextReference.year),
+          });
+          setTotalInput(centsToMoneyInput(receipt.valor_total));
+          setPaidInput("0,00");
+          setInvoiceIssued(false);
+          setPayments([]);
         } else {
           setCustomerId(initialCustomer ? String(initialCustomer.id) : "");
         }
@@ -98,14 +131,14 @@ export default function ReceiptEditorPage({
     }
     void load();
     return () => { active = false; };
-  }, [receiptId, initialCustomer?.id]);
+  }, [receiptId, repeatFromReceiptId, initialCustomer?.id]);
 
   const totalCents = moneyToCents(totalInput);
   const paymentSum = useMemo(
     () => payments.reduce((sum, payment) => sum + moneyToCents(payment.valor), 0),
     [payments],
   );
-  const paidCents = payments.length > 0 ? paymentSum : moneyToCents(paidInput);
+  const paidCents = paymentSum + moneyToCents(paidInput);
   const missingCents = Math.max(0, totalCents - paidCents);
   const suggestedDescription = useMemo(
     () => createTransportDescription({
@@ -152,6 +185,16 @@ export default function ReceiptEditorPage({
     }]);
   }
 
+  function settleRemaining() {
+    if (missingCents <= 0) return;
+    setPayments((current) => [...current, {
+      key: crypto.randomUUID(),
+      data_pagamento: localDate(),
+      valor: centsToMoneyInput(missingCents),
+      forma_pagamento: "Pix",
+    }]);
+  }
+
   function updatePayment<K extends keyof PaymentDraft>(
     key: string,
     property: K,
@@ -163,12 +206,11 @@ export default function ReceiptEditorPage({
   }
 
   function removePayment(key: string) {
-    setPayments((current) => {
-      const currentTotal = current.reduce((sum, payment) => sum + moneyToCents(payment.valor), 0);
-      const remaining = current.filter((payment) => payment.key !== key);
-      if (remaining.length === 0 && current.length > 0) setPaidInput(centsToMoneyInput(currentTotal));
-      return remaining;
-    });
+    const currentTotal = payments.reduce((sum, payment) => sum + moneyToCents(payment.valor), 0);
+    if (payments.length === 1) {
+      setPaidInput(centsToMoneyInput(currentTotal + moneyToCents(paidInput)));
+    }
+    setPayments((current) => current.filter((payment) => payment.key !== key));
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -192,7 +234,7 @@ export default function ReceiptEditorPage({
       cliente_id: Number(customerId),
       descricao: description,
       valor_total: total,
-      valor_pago: payments.length > 0 ? paymentSum : moneyToCents(paidInput),
+      valor_pago: paidCents,
       nota_fiscal_emitida: invoiceIssued,
       parcela_artigo: transportArticle,
       parcela_nome_aluno: studentName.trim(),
@@ -371,7 +413,7 @@ export default function ReceiptEditorPage({
                   onBlur={() => setTotalInput(totalInput ? centsToMoneyInput(totalCents) : "")}
                 />
               </label>
-              {payments.length === 0 && (
+              {(payments.length === 0 || moneyToCents(paidInput) > 0) && (
                 <label className="field">
                   <span>Valor pago sem discriminação (R$)</span>
                   <input
@@ -402,9 +444,20 @@ export default function ReceiptEditorPage({
                 <h2>Extrato de pagamentos</h2>
                 <p>Adicione cada pagamento para detalhar data, valor e forma.</p>
               </div>
-              <button className="button secondary" type="button" onClick={addPayment}>
-                Adicionar pagamento
-              </button>
+              <div className="receipt-payment-actions">
+                {missingCents > 0 && (
+                  <button
+                    className="button secondary compact"
+                    type="button"
+                    onClick={settleRemaining}
+                  >
+                    Quitar restante
+                  </button>
+                )}
+                <button className="button secondary" type="button" onClick={addPayment}>
+                  Adicionar pagamento
+                </button>
+              </div>
             </div>
             {payments.length > 0 && (
               <>

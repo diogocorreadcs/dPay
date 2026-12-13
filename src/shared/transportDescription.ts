@@ -14,6 +14,11 @@ export interface TransportDescriptionReference {
   year: number;
 }
 
+export interface InstallmentReference {
+  month: number;
+  year: number;
+}
+
 export const installmentMonths = [
   "Janeiro",
   "Fevereiro",
@@ -79,6 +84,44 @@ export function parseTransportDescription(
   }
 
   return { article, studentName, month, year };
+}
+
+export function nextInstallment(month: number, year: number): InstallmentReference {
+  if (!Number.isSafeInteger(month) || month < 1 || month > 12 ||
+      !Number.isSafeInteger(year) || year < 1900 || year > 9999) {
+    throw new Error("A referência da parcela não é válida.");
+  }
+  if (month === 12 && year === 9999) {
+    throw new Error("Não é possível avançar uma parcela além do ano 9999.");
+  }
+  return month === 12
+    ? { month: 1, year: year + 1 }
+    : { month: month + 1, year };
+}
+
+export function updateInstallmentDescription(
+  description: string,
+  month: number,
+  year: number,
+): string {
+  const parsed = parseTransportDescription(description);
+  if (parsed) {
+    return createTransportDescription({
+      article: parsed.article,
+      studentName: parsed.studentName,
+      month,
+      year: String(year),
+    });
+  }
+  const referencePattern = /(referente ao mês\s+)([A-Za-zÀ-ÿ]+)\/(\d{4})/i;
+  if (referencePattern.test(description)) {
+    return description.replace(
+      referencePattern,
+      `$1${installmentMonths[month - 1]}/${year}`,
+    );
+  }
+  const suffix = `Referente ao mês ${installmentMonths[month - 1]}/${year}.`;
+  return description.trim() ? `${description.trim()}\n${suffix}` : suffix;
 }
 
 function normalize(value: string): string {

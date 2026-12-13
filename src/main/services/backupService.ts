@@ -5,6 +5,7 @@ import AdmZip from "adm-zip";
 import Database from "better-sqlite3";
 import { app, dialog, type BrowserWindow } from "electron";
 import { openDatabase, type AppPaths } from "../database/connection";
+import { readLastBackupExport, writeLastBackupExport } from "./backupMetadata";
 
 const requiredTables = ["empresa", "clientes", "recibos", "recibo_pagamentos"];
 
@@ -31,7 +32,12 @@ export class BackupService {
     if (fs.existsSync(this.paths.media)) zip.addLocalFolder(this.paths.media, "media");
     if (fs.existsSync(this.paths.pdfs)) zip.addLocalFolder(this.paths.pdfs, "pdfs");
     zip.writeZip(result.filePath);
+    writeLastBackupExport(path.join(this.paths.root, "backup-metadata.json"));
     return result.filePath;
+  }
+
+  getLastExport(): string | null {
+    return readLastBackupExport(path.join(this.paths.root, "backup-metadata.json"));
   }
 
   async restore(window: BrowserWindow): Promise<boolean> {
@@ -199,4 +205,5 @@ export class BackupService {
   private timestamp(): string {
     return new Date().toISOString().replace(/[:.]/g, "-");
   }
+
 }

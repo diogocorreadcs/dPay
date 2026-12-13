@@ -72,7 +72,7 @@ export class AnnualTaxRepository {
         `SELECT r.id, r.cliente_id, c.nome AS cliente_nome, c.cpf AS cliente_cpf,
                 r.criado_em, r.valor_total,
                 r.nota_fiscal_emitida, r.parcela_mes, r.parcela_ano,
-                COALESCE(payment_totals.valor_pago, r.valor_pago) AS valor_pago,
+                MAX(r.valor_pago, COALESCE(payment_totals.valor_pago, 0)) AS valor_pago,
                 p.id AS pagamento_id, p.data_pagamento, p.valor AS pagamento_valor
          FROM recibos r
          JOIN clientes c ON c.id = r.cliente_id
@@ -140,15 +140,21 @@ export class AnnualTaxRepository {
 
     for (const receipt of receipts.values()) {
       const referencedThisYear = receipt.parcela_ano === year;
-      const yearlyPayments = receipt.tem_extrato
-        ? receipt.pagamentos.filter((payment) => isInYear(payment.data_pagamento, year))
-        : referencedThisYear && receipt.valor_pago > 0
-          ? [{
-              data_pagamento: `${receipt.parcela_ano}-${String(receipt.parcela_mes).padStart(2, "0")}-01`,
-              valor: receipt.valor_pago,
-              nota_fiscal_emitida: receipt.nota_fiscal_emitida,
-            }]
-          : [];
+      const detailedPaymentsTotal = receipt.pagamentos.reduce(
+        (sum, payment) => addCents(sum, payment.valor),
+        0,
+      );
+      const unitemizedPaid = Math.max(0, receipt.valor_pago - detailedPaymentsTotal);
+      const yearlyPayments = receipt.pagamentos.filter((payment) =>
+        isInYear(payment.data_pagamento, year),
+      );
+      if (referencedThisYear && unitemizedPaid > 0) {
+        yearlyPayments.push({
+          data_pagamento: `${receipt.parcela_ano}-${String(receipt.parcela_mes).padStart(2, "0")}-01`,
+          valor: unitemizedPaid,
+          nota_fiscal_emitida: receipt.nota_fiscal_emitida,
+        });
+      }
       if (!referencedThisYear && yearlyPayments.length === 0) continue;
 
       const customer = customers.get(receipt.cliente_id) ?? {

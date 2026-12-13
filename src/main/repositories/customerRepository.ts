@@ -2,6 +2,29 @@ import type Database from "better-sqlite3";
 import type { Customer, CustomerInput } from "../../shared/types";
 import { digitsOnly, validateOptionalCpf } from "../../shared/validation";
 
+const customerSelect = `
+  SELECT c.*,
+         COALESCE(receipt_totals.recibos_count, 0) AS recibos_count,
+         COALESCE(receipt_totals.recibos_pendentes_count, 0) AS recibos_pendentes_count,
+         COALESCE(receipt_totals.saldo_em_aberto, 0) AS saldo_em_aberto
+  FROM clientes c
+  LEFT JOIN (
+    SELECT r.cliente_id,
+           COUNT(*) AS recibos_count,
+           SUM(CASE WHEN MAX(r.valor_pago, COALESCE(payment_totals.valor_pago, 0)) < r.valor_total
+                    THEN 1 ELSE 0 END)
+             AS recibos_pendentes_count,
+           SUM(MAX(0, r.valor_total -
+             MAX(r.valor_pago, COALESCE(payment_totals.valor_pago, 0)))) AS saldo_em_aberto
+    FROM recibos r
+    LEFT JOIN (
+      SELECT recibo_id, SUM(valor) AS valor_pago
+      FROM recibo_pagamentos
+      GROUP BY recibo_id
+    ) payment_totals ON payment_totals.recibo_id = r.id
+    GROUP BY r.cliente_id
+  ) receipt_totals ON receipt_totals.cliente_id = c.id`;
+
 export class CustomerRepository {
   constructor(private readonly getDb: () => Database.Database) {}
 
@@ -10,12 +33,9 @@ export class CustomerRepository {
     const cpfTerm = `%${digitsOnly(search)}%`;
     return this.getDb()
       .prepare(
-        `SELECT c.*, COUNT(r.id) AS recibos_count
-         FROM clientes c
-         LEFT JOIN recibos r ON r.cliente_id = c.id
+        `${customerSelect}
          WHERE c.nome LIKE @term OR (@cpfSearch <> '' AND c.cpf LIKE @cpfTerm)
             OR c.telefone LIKE @term OR c.endereco LIKE @term
-         GROUP BY c.id
          ORDER BY c.nome COLLATE NOCASE`,
       )
       .all({ term, cpfSearch: digitsOnly(search), cpfTerm }) as Customer[];
@@ -83,9 +103,8 @@ export class CustomerRepository {
   private get(id: number): Customer {
     const customer = this.getDb()
       .prepare(
-        `SELECT c.*, COUNT(r.id) AS recibos_count
-         FROM clientes c LEFT JOIN recibos r ON r.cliente_id = c.id
-         WHERE c.id = @id GROUP BY c.id`,
+        `${customerSelect}
+         WHERE c.id = @id`,
       )
       .get({ id }) as Customer | undefined;
     if (!customer) throw new Error("Este cliente não foi encontrado.");

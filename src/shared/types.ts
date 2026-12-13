@@ -20,6 +20,8 @@ export interface Customer {
   created_at: string;
   updated_at: string;
   recibos_count: number;
+  recibos_pendentes_count: number;
+  saldo_em_aberto: number;
 }
 
 export interface CustomerInput {
@@ -111,14 +113,17 @@ export type ReceiptSignatureParty = "empresa" | "cliente";
 
 export type ReportStatusFilter = "todos" | "quitado" | "pendente";
 export type ReportPaymentMethodFilter = PaymentMethod | "Todas";
+export type ReportInvoiceFilter = "todas" | "com_nf" | "sem_nf";
 
 export interface CustomerReportFilters {
+  ano_parcela: number;
   cliente_ids: number[];
   limite_clientes: number | null;
   data_inicio: string;
   data_fim: string;
   forma_pagamento: ReportPaymentMethodFilter;
   situacao: ReportStatusFilter;
+  nota_fiscal: ReportInvoiceFilter;
 }
 
 export interface CustomerReportPayment {
@@ -153,8 +158,14 @@ export interface CustomerReport {
   calendario_anos: number[];
   calendarios: CustomerReportCalendar[];
   valor_total_contratado: number;
+  contratado_com_nota_fiscal: number;
+  contratado_sem_nota_fiscal: number;
   valor_pago_no_periodo: number;
+  pago_com_nota_fiscal: number;
+  pago_sem_nota_fiscal: number;
   valor_em_aberto: number;
+  em_aberto_com_nota_fiscal: number;
+  em_aberto_sem_nota_fiscal: number;
 }
 
 export type MonthlyReceiptStatus = "quitado" | "pendente" | "sem_recibo";
@@ -243,7 +254,11 @@ export interface DpayApi {
   openReceiptPdf(id: number): Promise<void>;
   openReceiptFolder(id: number): Promise<void>;
   exportBackup(): Promise<string | null>;
+  getLastBackup(): Promise<string | null>;
   restoreBackup(): Promise<boolean>;
+  setWhatsAppPanelBounds(bounds: { x: number; y: number; width: number; height: number } | null): Promise<void>;
+  openWhatsAppExternal(): Promise<void>;
+  onWhatsAppError(listener: (message: string) => void): () => void;
   checkForUpdates(): Promise<UpdateState>;
   downloadUpdate(): Promise<void>;
   installUpdate(): Promise<void>;

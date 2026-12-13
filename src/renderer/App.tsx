@@ -9,6 +9,7 @@ import ReceiptViewPage from "./pages/ReceiptViewPage";
 import ReceiptsPage from "./pages/ReceiptsPage";
 import CustomerReportPage from "./pages/CustomerReportPage";
 import IncomeTaxPage from "./pages/IncomeTaxPage";
+import WhatsAppPanel from "./components/WhatsAppPanel";
 import {
   subscribeToActionToasts,
   type ActionToastDetail,
@@ -27,6 +28,7 @@ export default function App() {
   const [receiptPage, setReceiptPage] = useState<ReceiptPage>("list");
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [selectedReceiptId, setSelectedReceiptId] = useState<number | null>(null);
+  const [repeatReceiptId, setRepeatReceiptId] = useState<number | null>(null);
   const [reportCustomerId, setReportCustomerId] = useState<number | null>(null);
   const [customerCount, setCustomerCount] = useState(0);
   const [receiptCount, setReceiptCount] = useState(0);
@@ -117,24 +119,37 @@ export default function App() {
   function startReceipt(customer: Customer | null = null) {
     setSelectedCustomer(customer);
     setSelectedReceiptId(null);
+    setRepeatReceiptId(null);
     setReceiptPage("edit");
     setSection("receipts");
   }
 
   function editReceipt(id: number) {
     setSelectedReceiptId(id);
+    setRepeatReceiptId(null);
     setSelectedCustomer(null);
     setReceiptPage("edit");
   }
 
   function viewReceipt(id: number) {
     setSelectedReceiptId(id);
+    setRepeatReceiptId(null);
     setReceiptPage("view");
+    setSection("receipts");
+  }
+
+  function repeatReceipt(id: number) {
+    setSelectedCustomer(null);
+    setSelectedReceiptId(null);
+    setRepeatReceiptId(id);
+    setReceiptPage("edit");
+    setSection("receipts");
   }
 
   function returnToReceiptList() {
     setSelectedReceiptId(null);
     setSelectedCustomer(null);
+    setRepeatReceiptId(null);
     setReceiptPage("list");
   }
 
@@ -188,6 +203,7 @@ export default function App() {
               setReceiptPage("list");
               setSelectedCustomer(null);
               setSelectedReceiptId(null);
+              setRepeatReceiptId(null);
             }}
           >
             Recibos <span className="nav-count">{receiptCount}</span>
@@ -247,6 +263,7 @@ export default function App() {
             <CustomerReportPage
               key={reportCustomerId ?? "all"}
               initialCustomerId={reportCustomerId}
+              onOpenReceipt={viewReceipt}
             />
           )}
           {section === "income-tax" && <IncomeTaxPage />}
@@ -260,13 +277,15 @@ export default function App() {
           )}
           {section === "receipts" && receiptPage === "edit" && (
             <ReceiptEditorPage
-              key={selectedReceiptId ?? selectedCustomer?.id ?? "new"}
+              key={selectedReceiptId ?? repeatReceiptId ?? selectedCustomer?.id ?? "new"}
               receiptId={selectedReceiptId}
+              repeatFromReceiptId={repeatReceiptId}
               initialCustomer={selectedCustomer}
               onCancel={returnToReceiptList}
               onSaved={(id) => {
                 setSelectedReceiptId(id);
                 setSelectedCustomer(null);
+                setRepeatReceiptId(null);
                 setReceiptCount((count) => selectedReceiptId === null ? count + 1 : count);
                 setReceiptPage("view");
               }}
@@ -278,6 +297,7 @@ export default function App() {
               receiptId={selectedReceiptId}
               onBack={returnToReceiptList}
               onEdit={editReceipt}
+              onRepeat={repeatReceipt}
             />
           )}
         </div>
@@ -363,6 +383,7 @@ export default function App() {
           }}
         />
       )}
+      <WhatsAppPanel />
     </div>
   );
 }

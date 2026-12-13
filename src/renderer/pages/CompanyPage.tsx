@@ -253,6 +253,18 @@ function BackupActions({
   onError: (message: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [lastBackup, setLastBackup] = useState<string | null>(null);
+
+  useEffect(() => {
+    void window.dpay.getLastBackup()
+      .then(setLastBackup)
+      .catch((cause: unknown) => onError(errorMessage(cause)));
+  }, [onError]);
+
+  const backupAgeDays = lastBackup
+    ? Math.floor((Date.now() - new Date(lastBackup).getTime()) / 86_400_000)
+    : null;
+  const backupNeedsAttention = backupAgeDays === null || backupAgeDays > 30;
 
   async function run(action: "export" | "restore") {
     setBusy(true);
@@ -260,7 +272,10 @@ function BackupActions({
     try {
       if (action === "export") {
         const destination = await window.dpay.exportBackup();
-        if (destination) showActionToast("Backup exportado com sucesso.");
+        if (destination) {
+          setLastBackup(await window.dpay.getLastBackup());
+          showActionToast("Backup exportado com sucesso.");
+        }
       } else if (window.confirm("Restaurar este backup substituirá os dados atuais. Antes da substituição, será criado um backup de segurança. Deseja continuar?")) {
         const restored = await window.dpay.restoreBackup();
         if (restored) {
@@ -279,6 +294,11 @@ function BackupActions({
     <section className="backup-section" aria-labelledby="backup-title">
       <h2 id="backup-title">Backup e restauração</h2>
       <p>O arquivo inclui o banco, as imagens, assinaturas e PDFs salvos.</p>
+      <p className={`backup-last-status ${backupNeedsAttention ? "attention" : ""}`}>
+        {lastBackup
+          ? `Último backup exportado em ${new Date(lastBackup).toLocaleString("pt-BR")}${backupAgeDays !== null && backupAgeDays > 30 ? " · mais de 30 dias" : ""}`
+          : "Nenhum backup exportado neste perfil ainda."}
+      </p>
       <div className="button-row">
         <button className="button secondary" type="button" disabled={busy} onClick={() => void run("export")}>
           Exportar backup

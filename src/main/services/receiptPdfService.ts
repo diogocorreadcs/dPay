@@ -70,16 +70,21 @@ export class ReceiptPdfService {
     const customerSignature = receipt.status_assinatura === "ASSINADO"
       ? this.media.read(receipt.assinatura_cliente_path)
       : null;
-    const paymentRows = receipt.pagamentos.length
-      ? receipt.pagamentos.map((payment, index) => `
+    const itemizedPaid = receipt.pagamentos.reduce((sum, payment) => sum + payment.valor, 0);
+    const unitemizedPaid = Math.max(0, receipt.valor_pago - itemizedPaid);
+    const paymentRows = [
+      ...receipt.pagamentos.map((payment, index) => `
           <tr>
             <td class="number">${index + 1}</td>
             <td>Pago em: ${escapeHtml(formatDate(payment.data_pagamento))}</td>
             <td class="money">${formatCurrency(payment.valor)}</td>
             <td>${escapeHtml(payment.forma_pagamento)}</td>
           </tr>
-        `).join("")
-      : `<tr><td class="no-payments" colspan="4">Nenhum pagamento discriminado.</td></tr>`;
+        `),
+      ...(unitemizedPaid > 0
+        ? [`<tr><td class="number">—</td><td>Valor informado sem detalhamento</td><td class="money">${formatCurrency(unitemizedPaid)}</td><td>Sem extrato</td></tr>`]
+        : []),
+    ].join("") || `<tr><td class="no-payments" colspan="4">Nenhum pagamento discriminado.</td></tr>`;
 
     return `<!doctype html>
       <html lang="pt-BR">

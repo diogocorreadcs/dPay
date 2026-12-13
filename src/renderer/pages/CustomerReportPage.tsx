@@ -6,6 +6,7 @@ import type {
   CustomerReportFilters,
   CustomerReportReceipt,
   MonthlyReceiptStatus,
+  ReportInvoiceFilter,
   ReportPaymentMethodFilter,
   ReportStatusFilter,
 } from "../../shared/types";
@@ -15,28 +16,34 @@ import { formatCpf } from "../../shared/validation";
 import { installmentMonths } from "../../shared/transportDescription";
 import { showActionToast } from "../actionToast";
 
-const initialFilters: CustomerReportFilters = {
-  cliente_ids: [],
-  limite_clientes: null,
-  data_inicio: "",
-  data_fim: "",
-  forma_pagamento: "Todas",
-  situacao: "todos",
-};
+function initialFilters(customerId: number | null): CustomerReportFilters {
+  return {
+    ano_parcela: new Date().getFullYear(),
+    cliente_ids: customerId === null ? [] : [customerId],
+    limite_clientes: null,
+    data_inicio: "",
+    data_fim: "",
+    forma_pagamento: "Todas",
+    situacao: "todos",
+    nota_fiscal: "todas",
+  };
+}
+
+const emptyFilters: CustomerReportFilters = initialFilters(null);
 
 export default function CustomerReportPage({
   initialCustomerId,
+  onOpenReceipt,
 }: {
   initialCustomerId: number | null;
+  onOpenReceipt: (id: number) => void;
 }) {
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [filters, setFilters] = useState<CustomerReportFilters>(() => ({
-    ...initialFilters,
-    cliente_ids: initialCustomerId === null ? [] : [initialCustomerId],
-  }));
+  const [filters, setFilters] = useState<CustomerReportFilters>(() =>
+    initialFilters(initialCustomerId),
+  );
   const [customerSearch, setCustomerSearch] = useState("");
   const [report, setReport] = useState<CustomerReport | null>(null);
-  const [calendarYear, setCalendarYear] = useState(() => new Date().getFullYear());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [exportingPdf, setExportingPdf] = useState(false);
@@ -47,10 +54,7 @@ export default function CustomerReportPage({
       try {
         const [customerList, customerReport] = await Promise.all([
           window.dpay.listCustomers(""),
-          window.dpay.getCustomerReport({
-            ...initialFilters,
-            cliente_ids: initialCustomerId === null ? [] : [initialCustomerId],
-          }),
+          window.dpay.getCustomerReport(initialFilters(initialCustomerId)),
         ]);
         if (!active) return;
         setCustomers(customerList);
@@ -74,10 +78,14 @@ export default function CustomerReportPage({
 
   async function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    await loadReport(filters);
+  }
+
+  async function loadReport(nextFilters: CustomerReportFilters) {
     setLoading(true);
     setError("");
     try {
-      setReport(await window.dpay.getCustomerReport(filters));
+      setReport(await window.dpay.getCustomerReport(nextFilters));
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -90,7 +98,10 @@ export default function CustomerReportPage({
     setExportingPdf(true);
     setError("");
     try {
-      const filePath = await window.dpay.exportCustomerReportPdf(report.filtros, calendarYear);
+      const filePath = await window.dpay.exportCustomerReportPdf(
+        report.filtros,
+        report.filtros.ano_parcela,
+      );
       showActionToast("Relatório exportado em PDF.", filePath);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -109,6 +120,27 @@ export default function CustomerReportPage({
     if (value === "todos" || value === "quitado" || value === "pendente") {
       update("situacao", value as ReportStatusFilter);
     }
+  }
+
+  function changeInvoice(value: string) {
+    if (value === "todas" || value === "com_nf" || value === "sem_nf") {
+      update("nota_fiscal", value as ReportInvoiceFilter);
+    }
+  }
+
+  function changeYear(value: string) {
+    const year = Number(value);
+    if (!Number.isSafeInteger(year) || year < 1900 || year > 9999) return;
+    const nextFilters = { ...filters, ano_parcela: year };
+    setFilters(nextFilters);
+    void loadReport(nextFilters);
+  }
+
+  function clearFilters() {
+    const nextFilters = { ...emptyFilters };
+    setFilters(nextFilters);
+    setCustomerSearch("");
+    void loadReport(nextFilters);
   }
 
   const visibleCustomers = customers.filter((customer) => {
@@ -138,9 +170,17 @@ export default function CustomerReportPage({
     return [...groups.values()];
   }, [report]);
   const calendarYears = [...new Set([
-    new Date().getFullYear(),
     ...(report?.calendario_anos ?? []),
+    filters.ano_parcela,
   ])].sort((first, second) => second - first);
+  const hasActiveFilters = filters.ano_parcela !== new Date().getFullYear() ||
+    filters.cliente_ids.length > 0 ||
+    filters.limite_clientes !== null ||
+    filters.data_inicio !== "" ||
+    filters.data_fim !== "" ||
+    filters.forma_pagamento !== "Todas" ||
+    filters.situacao !== "todos" ||
+    filters.nota_fiscal !== "todas";
 
   function toggleCustomer(customerId: number, checked: boolean) {
     const next = new Set(filters.cliente_ids);
@@ -235,6 +275,12 @@ export default function CustomerReportPage({
           </div>
         </details>
         <div className="report-filter-controls">
+          <label className="field">
+            <span>Ano da parcela</span>
+            <select value={filters.ano_parcela} onChange={(event) => changeYear(event.target.value)}>
+              {calendarYears.map((year) => <option key={year} value={year}>{year}</option>)}
+            </select>
+          </label>
           <div className="report-date-range">
             <label className="field">
               <span>Pagamento desde</span>
@@ -288,9 +334,27 @@ export default function CustomerReportPage({
               )}
             />
           </label>
+          <label className="field">
+            <span>Nota fiscal</span>
+            <select value={filters.nota_fiscal} onChange={(event) => changeInvoice(event.target.value)}>
+              <option value="todas">Todas</option>
+              <option value="com_nf">Com nota fiscal</option>
+              <option value="sem_nf">Sem nota fiscal</option>
+            </select>
+          </label>
           <button className="button primary report-apply-button" type="submit" disabled={loading}>
             {loading ? "Consultando…" : "Aplicar"}
           </button>
+          {hasActiveFilters && (
+            <button
+              className="text-button report-clear-button"
+              type="button"
+              disabled={loading}
+              onClick={clearFilters}
+            >
+              Limpar filtros
+            </button>
+          )}
         </div>
       </form>
 
@@ -302,40 +366,51 @@ export default function CustomerReportPage({
             <h2>Relatório de pagamentos</h2>
             <p>
               {report.filtros.data_inicio || report.filtros.data_fim
-                ? `Período: ${formatDate(report.filtros.data_inicio)} a ${formatDate(report.filtros.data_fim)}`
-                : "Período: todo o histórico"}
+                ? `Pagamentos: ${formatDate(report.filtros.data_inicio)} a ${formatDate(report.filtros.data_fim)}`
+                : "Pagamentos: todo o histórico"}
             </p>
             <p>
+              {`Ano da parcela: ${report.filtros.ano_parcela} · `}
               {report.filtros.cliente_ids.length
                 ? `${report.filtros.cliente_ids.length} cliente(s) selecionado(s)`
                 : "Todos os clientes"}
               {report.filtros.limite_clientes !== null
                 ? ` · Top ${report.filtros.limite_clientes} por valor pago`
                 : ""}
-              {` · Forma: ${report.filtros.forma_pagamento} · Situação: ${report.filtros.situacao}`}
+              {` · Forma: ${report.filtros.forma_pagamento} · Situação: ${report.filtros.situacao} · Nota fiscal: ${invoiceFilterLabel(report.filtros.nota_fiscal)}`}
             </p>
           </div>
           <section className="report-totals" aria-label="Resumo do relatório">
-            <ReportTotal label="Total contratado" value={report.valor_total_contratado} />
-            <ReportTotal label="Pago no período" value={report.valor_pago_no_periodo} />
-            <ReportTotal label="Em aberto" value={report.valor_em_aberto} missing />
+            <ReportTotal
+              label="Total contratado"
+              value={report.valor_total_contratado}
+              withInvoice={report.contratado_com_nota_fiscal}
+              withoutInvoice={report.contratado_sem_nota_fiscal}
+            />
+            <ReportTotal
+              label="Pago no período"
+              value={report.valor_pago_no_periodo}
+              withInvoice={report.pago_com_nota_fiscal}
+              withoutInvoice={report.pago_sem_nota_fiscal}
+            />
+            <ReportTotal
+              label="Em aberto"
+              value={report.valor_em_aberto}
+              withInvoice={report.em_aberto_com_nota_fiscal}
+              withoutInvoice={report.em_aberto_sem_nota_fiscal}
+              missing
+            />
           </section>
           <p className="report-result-count">
             {report.clientes_incluidos} {report.clientes_incluidos === 1 ? "cliente incluído" : "clientes incluídos"}
           </p>
           {reportGroups.length > 0 && (
             <div className="calendar-toolbar">
-              <label className="calendar-year-field">
-                <span>Ano da parcela</span>
-                <select
-                  value={calendarYear}
-                  onChange={(event) => setCalendarYear(Number(event.target.value))}
-                >
-                  {calendarYears.map((year) => <option key={year} value={year}>{year}</option>)}
-                </select>
-              </label>
+              <strong className="calendar-year-label">
+                Calendário {report.filtros.ano_parcela}
+              </strong>
               <p className="calendar-definition">
-                O calendário usa mês/ano da parcela; recibos legados usam a emissão. Os filtros usam a data do pagamento ou, sem extrato, a referência da parcela.
+                Lista e calendário usam o mês/ano da parcela; recibos legados usam a data de emissão. O período filtra a data do pagamento.
               </p>
               <div className="calendar-legend" aria-label="Legenda do calendário">
                 <span><i className="paid" />Quitado</span>
@@ -356,7 +431,8 @@ export default function CustomerReportPage({
             <div className="report-client-list">
               {reportGroups.map((group) => {
                 const calendar = report.calendarios.find((item) =>
-                  item.cliente_id === group.cliente_id && item.ano === calendarYear,
+                  item.cliente_id === group.cliente_id &&
+                  item.ano === report.filtros.ano_parcela,
                 );
                 const months = calendar?.meses ?? Array<MonthlyReceiptStatus>(12).fill("sem_recibo");
                 return (
@@ -370,7 +446,7 @@ export default function CustomerReportPage({
                       </div>
                       <AnnualCalendar
                         clientName={group.cliente_nome}
-                        year={calendarYear}
+                        year={report.filtros.ano_parcela}
                         months={months}
                       />
                     </header>
@@ -387,6 +463,9 @@ export default function CustomerReportPage({
                             Parcela: {installmentMonths[receipt.parcela_mes - 1]} de {receipt.parcela_ano}
                             {" · "}Emitido em {formatDate(receipt.criado_em)}
                           </p>
+                          <span className={`receipt-invoice-status ${receipt.nota_fiscal_emitida ? "issued" : ""}`}>
+                            {receipt.nota_fiscal_emitida ? "Nota fiscal emitida" : "Sem nota fiscal"}
+                          </span>
                           <div className="report-contract-totals">
                             <span>Contratado <strong className="tabular">{formatCurrency(receipt.valor_total)}</strong></span>
                             <span>Pago <strong className="tabular">{formatCurrency(receipt.valor_pago)}</strong></span>
@@ -403,6 +482,13 @@ export default function CustomerReportPage({
                               <p className="report-no-payments">Sem pagamentos registrados no período.</p>
                             )}
                           </div>
+                          <button
+                            className="button secondary compact report-open-receipt"
+                            type="button"
+                            onClick={() => onOpenReceipt(receipt.id)}
+                          >
+                            Visualizar recibo
+                          </button>
                         </article>
                       ))}
                     </div>
@@ -420,16 +506,24 @@ export default function CustomerReportPage({
 function ReportTotal({
   label,
   value,
+  withInvoice,
+  withoutInvoice,
   missing = false,
 }: {
   label: string;
   value: number;
+  withInvoice: number;
+  withoutInvoice: number;
   missing?: boolean;
 }) {
   return (
     <div className={missing ? "report-total missing" : "report-total"}>
       <span>{label}</span>
       <strong className="tabular">{formatCurrency(value)}</strong>
+      <small>
+        <span>Com NF <b className="tabular">{formatCurrency(withInvoice)}</b></span>
+        <span>Sem NF <b className="tabular">{formatCurrency(withoutInvoice)}</b></span>
+      </small>
     </div>
   );
 }
@@ -484,4 +578,10 @@ function formatDate(value: string): string {
 
 function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : "Não foi possível carregar o relatório.";
+}
+
+function invoiceFilterLabel(filter: ReportInvoiceFilter): string {
+  if (filter === "com_nf") return "Com nota fiscal";
+  if (filter === "sem_nf") return "Sem nota fiscal";
+  return "Todas";
 }
